@@ -267,7 +267,11 @@ export function step(world, dt, held) {
     if (held.launch) {
       ball.vy = -PLUNGE_SPEED;
       world.mode = 'play';
-      world.saveUntil = now + 8;
+      // One ball save per ball: the 8-second window arms on the first plunge
+      // only. Re-arming on every relaunch made the save infinite — a player
+      // who never touched the flippers could drain forever and never lose a
+      // ball (probe: 120 s, 0 balls lost).
+      if (!world.saveUsed) world.saveUntil = now + 8;
       world.events.push({ type: 'launch', x: ball.x, y: ball.y });
     }
     return;

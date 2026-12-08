@@ -38,6 +38,7 @@ function freshWorld() {
     ride: null,
     rampCd: 0,
     saveUntil: -999,
+    saveUsed: false,  // the ball save is spent after it fires; rearmed per ball
     stuckFor: 0,  // seconds the ball has been at rest while in play (physics)
     rngState: (SEED >>> 0) || 1, // mulberry32 state: flat, survives the snapshot
   };
@@ -162,10 +163,16 @@ function onDrain() {
   if (world.t < world.saveUntil) {
     popup(384, 720, 'SAVED!', '#7dffb0');
     play('save');
+    // The save is spent: the relaunch does not re-arm it (otherwise every
+    // drain would be saved and the game would be unloseable).
+    world.saveUsed = true;
+    world.saveUntil = -999;
     game.autoLaunchAt = world.t + 0.7;
     return;
   }
   game.balls--;
+  // A real ball is gone: the next one gets a fresh save.
+  world.saveUsed = false;
   if (game.balls <= 0) {
     popup(384, 720, 'THE ABYSS TAKES IT', '#ff8fa8');
     game.state = 'over';
