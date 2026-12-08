@@ -1,0 +1,84 @@
+// ABYSS GLOW — table geometry, the single source of truth for physics and drawing.
+// Every wall is a segment: the physics bounces the ball off these exact numbers and
+// the renderer strokes them, so what you see on screen is what the ball hits.
+
+export const W = 768;
+export const H = 1024;
+export const BALL_R = 13;
+
+export const GRAVITY = 1450;   // the playfield is tilted; gravity pulls down the screen
+export const MAX_SPEED = 2600; // px/s, keeps the ball inside the integrator's comfort zone
+export const PLUNGE_SPEED = 1560;
+
+// --- construction helpers -------------------------------------------------
+function dome() {
+  // half ellipse: left shoulder -> crown -> right shoulder
+  const pts = [];
+  const steps = 30;
+  for (let i = 0; i <= steps; i++) {
+    const t = Math.PI + (Math.PI * i) / steps;
+    pts.push([384 + 356 * Math.cos(t), 290 + 192 * Math.sin(t)]);
+  }
+  return pts;
+}
+
+function chain(pts, kind) {
+  const out = [];
+  for (let i = 0; i + 1 < pts.length; i++) {
+    out.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], kind]);
+  }
+  return out;
+}
+
+// --- the walls ------------------------------------------------------------
+export const WALLS = [
+  ...chain(dome(), 'outer'),
+  [28, 290, 28, 760, 'outer'],
+  [28, 760, 185, 840, 'outer'],
+  [215, 745, 215, 1000, 'outer'],
+  [700, 350, 700, 760, 'lane'],
+  [700, 760, 585, 834, 'outer'],
+  [553, 745, 553, 1000, 'outer'],
+  [740, 290, 740, 940, 'lane'],
+  [700, 940, 740, 940, 'lane'],
+  [150, 670, 150, 400, 'ramp'],
+  [150, 400, 212, 344, 'ramp'],
+  [215, 745, 285, 845, 'sling'],
+  [285, 845, 215, 855, 'sling'],
+  [553, 745, 483, 845, 'sling'],
+  [483, 845, 553, 855, 'sling'],
+];
+
+// --- the scoring objects --------------------------------------------------
+export const BUMPERS = [
+  { x: 300, y: 330, r: 40 },
+  { x: 470, y: 330, r: 40 },
+  { x: 385, y: 230, r: 40 },
+];
+
+export const POSTS = [
+  { x: 215, y: 470, r: 18 },
+  { x: 560, y: 600, r: 18 },
+];
+
+export const TARGETS = [
+  { x: 432, y: 462, w: 76, h: 16, down: false },
+  { x: 517, y: 462, w: 76, h: 16, down: false },
+  { x: 602, y: 462, w: 76, h: 16, down: false },
+];
+
+export const FLIPPERS = [
+  { side: 'left', px: 255, py: 870, len: 108, rest: 0.5, up: -0.52, angle: 0.5, omega: 0 },
+  { side: 'right', px: 513, py: 870, len: 108, rest: Math.PI - 0.5, up: Math.PI + 0.52, angle: Math.PI - 0.5, omega: 0 },
+];
+
+// The thermal vent ramp: a ball moving up the left channel is caught and ridden
+// along this path, scoring on the way out into the bumper field.
+export const RAMP = {
+  zone: { x0: 30, x1: 150, y0: 540, y1: 670 },
+  path: [[90, 610], [90, 470], [118, 352], [206, 272], [318, 238]],
+  exitSpeed: 1050,
+  cooldown: 1.2,
+};
+
+export const LANE = { x0: 706, y0: 860, spawnX: 720, spawnY: 927 };

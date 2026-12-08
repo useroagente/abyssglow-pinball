@@ -1,0 +1,406 @@
+// ABYSS GLOW — the game's own loop: states, scoring, the ball economy (three
+// pearls, an 8-second save, auto-plunge) and the ?shot= modes the screenshots
+// are taken from. Physics moves the ball and reports events; this file owns the
+// rules: what a hit is worth, when the bank pays, when a run is over.
+//
+// Interactive play:  index.html (keyboard/mouse, requestAnimationFrame)
+// Screenshot modes:  ?shot=start | play | end  (&seed=N) — a deterministic
+// synchronous simulation that freezes on the frame to capture, no rAF.
+
+import { TARGETS, FLIPPERS, LANE } from './table.js';
+import { makeBall, step } from './physics.js';
+import { draw } from './render.js';
+import { sfx } from './audio.js';
+import { bindInput, heldLeft, heldRight, takeStart, takeLaunch } from './input.js';
+
+const params = new URLSearchParams(window.location.search);
+const SHOT = params.get('shot'); // 'start' | 'play' | 'end' | null
+const SEED = Number(params.get('seed')) || 1;
+const shotMode = SHOT !== null;
+
+const canvas = document.getElementById('table');
+const ctx = canvas.getContext('2d');
+
+// An uncaught error must be visible in the headless run that takes screenshots.
+window.addEventListener('error', (e) => {
+  console.error('ABYSS_ERR', e.message, e.filename, e.lineno);
+});
+
+// ---- state -----------------------------------------------------------------
+
+function freshWorld() {
+  return {
+    ball: makeBall(LANE.spawnX, LANE.spawnY),
+    t: 0,
+    mode: 'lane', // 'lane' (waiting for the plunger) | 'play' | 'ride' (the vent)
+    hold: {},     // per-object cooldown bookkeeping for the physics
+    events: [],   // physics pushes {type,x,y,...} here; this file scores them
+    ride: null,
+    rampCd: 0,
+    saveUntil: -999,
+    stuckFor: 0,  // seconds the ball has been at rest while in play (physics)
+    rngState: (SEED >>> 0) || 1, // mulberry32 state: flat, survives the snapshot
+  };
+}
+
+// Deterministic per-run randomness (mulberry32): the launch must be jittered
+// or every plunge traces the exact same arc and the game is unplayable, but
+// the screenshot modes still have to be reproducible for a given ?seed=.
+function rng() {
+  world.rngState = (world.rngState + 0x6d2b79f5) >>> 0;
+  let t = world.rngState;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Launch spread: sideways kick plus a little plunge strength. Tuned against
+// the ?shot=audit tally so most balls land in the flipper zone (x 215..553)
+// and only occasionally leak into an outlane or the vent.
+const LAUNCH_KICK = 220;   // px/s added sideways, centred on LAUNCH_BIAS
+const LAUNCH_BIAS = -30;   // mean sideways push at the top of the lane
+const LAUNCH_POWER = 0.06; // +/-6 % of PLUNGE_SPEED on the up-shoot
+
+let world = freshWorld();
+
+const game = {
+  state: 'start', // 'start' | 'play' | 'over'
+  score: 0,
+  mult: 1,
+  balls: 3,       // pearls left
+  bank: 0,        // vent targets dropped this bank (3 = pay out)
+  banked: 0,      // banks paid this run (for the game-over line)
+  seed: SEED,
+  popups: [],
+  flash: { bumpers: [0, 0, 0], targets: [0, 0, 0], sling: 0, ramp: 0 },
+  held: { left: false, right: false },
+  autoLaunchAt: 0,
+};
+
+function play(name) {
+  if (shotMode) return; // headless capture: no audio context games
+  const fn = sfx[name];
+  if (fn) fn();
+}
+
+function popup(x, y, text, color, big) {
+  game.popups.push({ x, y, text, color: color || '#ffe9a8', big: !!big, age: 0, life: 1.2 });
+  if (game.popups.length > 14) game.popups.shift();
+}
+
+// Points actually credited, keyed by their base value: the audit can then
+// check `score === Σ auditPts` exactly instead of trusting the total.
+const auditPts = {};
+// Event stream of an audit run. The queue itself is drained every frame (it
+// used to be kept alive in audit mode, which re-scored old events forever).
+const auditTally = {};
+function tallyPts(key, pts) {
+  if (SHOT !== 'audit') return;
+  auditPts[key] = (auditPts[key] || 0) + pts;
+}
+
+function addScore(base, x, y) {
+  const pts = base * game.mult;
+  game.score += pts;
+  tallyPts(`x${base}`, pts);
+  popup(x, y, `+${pts}`);
+  return pts;
+}
+
+function resetTable() {
+  for (const t of TARGETS) t.down = false;
+  for (const f of FLIPPERS) {
+    f.angle = f.rest;
+    f.omega = 0;
+  }
+}
+
+function newGame() {
+  world = freshWorld();
+  game.state = 'play';
+  game.score = 0;
+  game.mult = 1;
+  game.balls = 3;
+  game.bank = 0;
+  game.banked = 0;
+  game.popups = [];
+  game.flash = { bumpers: [0, 0, 0], targets: [0, 0, 0], sling: 0, ramp: 0 };
+  game.autoLaunchAt = world.t + 0.6;
+  resetTable();
+  takeLaunch(); // a launch queued with the start press starts on the timer
+  play('start');
+}
+
+// ---- scoring (physics events -> rules) -------------------------------------
+
+function payBank(i) {
+  const tg = TARGETS[i];
+  if (tg.down) return;
+  tg.down = true;
+  game.flash.targets[i] = 1;
+  addScore(500, tg.x, tg.y - 26);
+  play('target');
+  game.bank++;
+  if (game.bank >= 3) {
+    game.bank = 0;
+    game.banked++;
+    for (const t of TARGETS) t.down = false;
+    game.mult = Math.min(5, game.mult + 1);
+    const bonus = 2000 * game.mult;
+    game.score += bonus;
+    tallyPts('bonus', bonus);
+    popup(384, 430, `VENT BANK! +${bonus}  ×${game.mult}`, '#59f2ff', true);
+    play('mult');
+  } else {
+    popup(384, 470, `BANK ${game.bank}/3`, '#8ff4ff');
+  }
+}
+
+function onDrain() {
+  play('drain');
+  if (game.state !== 'play') return;
+  if (world.t < world.saveUntil) {
+    popup(384, 720, 'SAVED!', '#7dffb0');
+    play('save');
+    game.autoLaunchAt = world.t + 0.7;
+    return;
+  }
+  game.balls--;
+  if (game.balls <= 0) {
+    popup(384, 720, 'THE ABYSS TAKES IT', '#ff8fa8');
+    game.state = 'over';
+    play('over');
+  } else {
+    popup(384, 720, `${game.balls} BALL${game.balls > 1 ? 'S' : ''} LEFT`, '#ff8fa8');
+    game.autoLaunchAt = world.t + 0.7;
+  }
+}
+
+function applyEvents() {
+  for (const e of world.events) {
+    if (SHOT === 'audit') auditTally[e.type] = (auditTally[e.type] || 0) + 1;
+    switch (e.type) {
+      case 'bumper':
+        game.flash.bumpers[e.index] = 1;
+        addScore(100, e.x, e.y - 34);
+        play('bumper');
+        break;
+      case 'sling':
+        game.flash.sling = 1;
+        addScore(50, e.x, e.y - 10);
+        play('sling');
+        break;
+      case 'target':
+        payBank(e.index);
+        break;
+      case 'rampEntry':
+        game.flash.ramp = 1;
+        addScore(300, e.x, e.y - 20);
+        play('ramp');
+        break;
+      case 'rampExit':
+        game.flash.ramp = 1;
+        addScore(1000, e.x, e.y - 20);
+        popup(e.x, e.y - 56, 'VENT RIDES!', '#ffd9a0');
+        play('ramp');
+        break;
+      case 'wall':
+        play('wall');
+        break;
+      case 'flip':
+        play('flip');
+        break;
+      case 'launch':
+        play('launch');
+        // Jitter: a perfectly deterministic plunge always traces the same arc
+        // and always leaves the table the same way, so the game would be
+        // unplayable. Same seed -> same run (the screenshot modes rely on it).
+        world.ball.vx += (rng() - 0.5) * LAUNCH_KICK + LAUNCH_BIAS;
+        world.ball.vy *= 1 + (rng() - 0.5) * 2 * LAUNCH_POWER;
+        break;
+      case 'drain':
+        onDrain();
+        break;
+      default:
+        break;
+    }
+  }
+  // The queue is consumed as it goes; the audit keeps its own copy of the
+  // event stream (auditTally) so nothing is ever scored twice.
+  world.events.length = 0;
+}
+
+// ---- one simulation step ---------------------------------------------------
+
+function update(dt, held) {
+  world.t += dt;
+  step(world, dt, held);
+  applyEvents();
+
+  const decay = dt * 3.2;
+  for (let i = 0; i < 3; i++) {
+    game.flash.bumpers[i] = Math.max(0, game.flash.bumpers[i] - decay);
+    game.flash.targets[i] = Math.max(0, game.flash.targets[i] - decay);
+  }
+  game.flash.sling = Math.max(0, game.flash.sling - decay);
+  game.flash.ramp = Math.max(0, game.flash.ramp - decay * 0.7);
+
+  for (const p of game.popups) p.age += dt;
+  if (game.popups.length) game.popups = game.popups.filter((p) => p.age < p.life);
+
+  game.held.left = !!held.left;
+  game.held.right = !!held.right;
+}
+
+// ---- interactive play ------------------------------------------------------
+
+function interactiveFrame(now, last) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  if (game.state === 'play') {
+    const launch = takeLaunch() || (world.mode === 'lane' && world.t >= game.autoLaunchAt);
+    update(dt, { left: heldLeft(), right: heldRight(), launch });
+  } else {
+    if (takeStart()) newGame();
+    takeLaunch(); // discard a launch queued together with the start press
+    update(dt, { left: false, right: false, launch: false });
+  }
+  draw(ctx, world, game);
+}
+
+// ---- screenshot modes ------------------------------------------------------
+// A fixed-step simulation of the real game, no requestAnimationFrame: it runs
+// until the frame the shot wants, paints it once and stops.
+
+const SHOT_DT = 1 / 60;
+
+// The autopilot keeps a game going for the capture: it plunges on cue and
+// strikes with the flipper as the ball arrives. Holding early would leave the
+// flipper already raised, and a ball landing on a raised flipper rolls off
+// its outer edge into the outlane — so the hold starts on the last stretch.
+function autopilotHeld() {
+  const held = { left: false, right: false, launch: false };
+  const b = world.ball;
+  if (world.mode === 'play' && b.vy > 0 && b.y > 820) {
+    if (b.x < 384 && b.x > 230) held.left = true;
+    if (b.x >= 384 && b.x < 540) held.right = true;
+    if (b.y > 900) { held.left = true; held.right = true; }
+  }
+  held.launch = world.mode === 'lane' && world.t >= game.autoLaunchAt;
+  return held;
+}
+
+// The screenshot loop works on a frozen copy of the run: the first frame
+// with points on the board is kept as a fallback so the capture never shows
+// an empty table, even if the perfect frame never arrives.
+function snapshotFrame() {
+  return {
+    world: structuredClone(world),
+    game: structuredClone(game),
+    targets: TARGETS.map((t) => t.down),
+    flippers: FLIPPERS.map((f) => [f.angle, f.omega]),
+  };
+}
+
+function restoreFrame(s) {
+  world = s.world;
+  for (const k of Object.keys(s.game)) game[k] = s.game[k];
+  s.targets.forEach((d, i) => { TARGETS[i].down = d; });
+  s.flippers.forEach((a, i) => { FLIPPERS[i].angle = a[0]; FLIPPERS[i].omega = a[1]; });
+}
+
+function runShot() {
+  if (SHOT === 'start') {
+    world.t = 2.4; // let the ambience settle before the capture
+    draw(ctx, world, game);
+    return;
+  }
+
+  newGame();
+
+  if (SHOT === 'audit') {
+    // Deterministic scoring audit: one full game under the autopilot, then
+    // the event tally — the expected score can be recomputed from it.
+    let steps = 0;
+    const trace = [];
+    while (game.state === 'play' && steps < 180 * 60) {
+      update(SHOT_DT, autopilotHeld());
+      steps++;
+      if (steps % 120 === 0) {
+        trace.push([Math.round(world.t * 10) / 10, Math.round(world.ball.x), Math.round(world.ball.y), world.mode]);
+      }
+    }
+    const tally = {};
+    for (const e of world.events) tally[e.type] = (tally[e.type] || 0) + 1;
+    console.log('ABYSS_AUDIT ' + JSON.stringify({
+      over: game.state !== 'play',
+      steps,
+      score: game.score,
+      mult: game.mult,
+      bank: game.bank,
+      banked: game.banked,
+      balls: game.balls,
+      ball: {
+        x: Math.round(world.ball.x), y: Math.round(world.ball.y),
+        vx: Math.round(world.ball.vx), vy: Math.round(world.ball.vy), mode: world.mode,
+      },
+      tally: auditTally,
+      pts: auditPts,
+      ptsSum: Object.values(auditPts).reduce((a, b) => a + b, 0),
+      trace,
+    }));
+    draw(ctx, world, game);
+    return;
+  }
+
+  if (SHOT === 'end' || SHOT === 'over') {
+    let steps = 0;
+    while (game.state === 'play' && steps < 15 * 60 && game.score < 6000) {
+      update(SHOT_DT, autopilotHeld());
+      steps++;
+    }
+    game.state = 'over';
+    game.popups = [];
+    console.log(`ABYSS_SHOT end steps=${steps} score=${game.score} mult=${game.mult}`);
+    draw(ctx, world, game);
+    return;
+  }
+
+  // 'play': stop on a frame worth photographing — points on the board and
+  // the ball still up among the bumpers/droptargets. The first qualifying
+  // frame is the fallback if the budget runs out before that.
+  let steps = 0;
+  let saved = null;
+  let ideal = false;
+  while (steps < 20 * 60) {
+    update(SHOT_DT, autopilotHeld());
+    steps++;
+    if (game.state !== 'play') {
+      newGame(); // out of pearls: dive again and keep looking for the frame
+      continue;
+    }
+    if (world.mode !== 'play' || game.score < 500) continue;
+    if (!saved) saved = snapshotFrame();
+    if (steps > 300 && world.ball.y < 640) {
+      ideal = true;
+      break;
+    }
+  }
+  if (!ideal && saved) restoreFrame(saved);
+  console.log(`ABYSS_SHOT play steps=${steps} score=${game.score} y=${Math.round(world.ball.y)} mode=${world.mode} ideal=${ideal}`);
+  draw(ctx, world, game);
+}
+
+// ---- boot ------------------------------------------------------------------
+
+if (shotMode) {
+  runShot();
+} else {
+  bindInput(canvas);
+  let last = performance.now();
+  const frame = (now) => {
+    interactiveFrame(now, last);
+    last = now;
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
