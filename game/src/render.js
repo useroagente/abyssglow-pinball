@@ -475,8 +475,8 @@ function drawStart(ctx, game, t) {
 
   ctx.fillStyle = 'rgba(210,240,255,0.85)';
   ctx.font = `400 16px ${FONT}`;
-  ctx.fillText('A / ←  left flipper      D / →  right flipper      Space  plunge', 384, 612);
-  ctx.fillText('Shift + ←/→  nudge the cabinet — three fast nudges and you TILT', 384, 646);
+  ctx.fillText('A / ←  left flipper      D / →  right flipper      hold Space: charge, release: plunge', 384, 612);
+  ctx.fillText('Enter instant full plunge · Shift + ←/→  nudge — three fast nudges and you TILT', 384, 646);
   ctx.fillText('Drop all three vent targets to bank: bonus score and × up to ×5', 384, 680);
   ctx.fillText('The thermal vent catches a ball on the left and rides it into the bumpers', 384, 714);
   ctx.restore();
@@ -563,6 +563,32 @@ function drawTiltMeter(ctx, world) {
   ctx.restore();
 }
 
+// Manual plunger (mejora 2): how hard the next release will fire, drawn as a
+// bar beside the shooter lane while the player holds the plunger down.
+function drawPlungeCharge(ctx, world, game) {
+  const charge = game.plungeCharge || 0;
+  if (world.mode !== 'lane' || game.state !== 'play' || charge < 0.02) return;
+  const x = 748;
+  const y = 742;
+  const w = 12;
+  const h = 200;
+  ctx.save();
+  label(ctx, 'PWR', x + w / 2, y - 8, 'center', '#7fe9ff');
+  ctx.fillStyle = 'rgba(4,14,22,0.85)';
+  ctx.strokeStyle = 'rgba(127,233,255,0.6)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 5);
+  ctx.fill();
+  ctx.stroke();
+  const fill = (h - 4) * Math.min(1, charge);
+  ctx.fillStyle = charge > 0.98 ? '#ffe9a8' : '#7fe9ff';
+  ctx.beginPath();
+  ctx.roundRect(x + 2, y + h - 2 - fill, w - 4, fill, 3);
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Paint one full frame: ambience, table, ball, HUD, then any overlay. */
 export function draw(ctx, world, game) {
   const t = world.t;
@@ -590,6 +616,7 @@ export function draw(ctx, world, game) {
   drawFlippers(ctx, game);
   drawBall(ctx, world);
   drawPlungeHint(ctx, world, t);
+  drawPlungeCharge(ctx, world, game);
   drawHUD(ctx, world, game);
   drawPopups(ctx, game);
   if (game.state === 'start') drawStart(ctx, game, t);

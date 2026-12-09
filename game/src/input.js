@@ -1,11 +1,27 @@
 // ABYSS GLOW — input. Keyboard first, mouse second: hold either to work a flipper.
+//
+// The plunger is manual now (mejora 2): holding Space (or the middle of the
+// table) charges the shot and releasing fires it. Enter still plunges at once
+// for players who just want the ball in play.
 
-const kb = { left: false, right: false };
-const ms = { left: false, right: false };
-const queue = { start: false, launch: false, nudge: 0 };
+const kb = { left: false, right: false, plunge: false };
+const ms = { left: false, right: false, plunge: false };
+const queue = { start: false, launch: false, release: false, nudge: 0 };
 
 export function heldLeft() { return kb.left || ms.left; }
 export function heldRight() { return kb.right || ms.right; }
+
+// Is the hand on the plunger right now? Charging only happens while this is
+// true, so an untouched ball still takes the automatic launch.
+export function heldPlunge() { return kb.plunge || ms.plunge; }
+
+// One release edge per keyup/pointerup: a tap shorter than a frame still
+// fires (with the charge it managed to build, floored at the soft plunge).
+export function takePlungeRelease() {
+  const v = queue.release;
+  queue.release = false;
+  return v;
+}
 
 // One sideways cabinet shove per keypress, signed: -1 left, +1 right.
 // Edge-triggered (the keydown guard below drops e.repeat), so holding the
@@ -47,8 +63,10 @@ export function bindInput(canvas) {
         if (e.shiftKey) { queue.nudge = 1; e.preventDefault(); break; }
         flip('right', true); e.preventDefault(); break;
       case 'Space':
-        queue.launch = true; queue.start = true; e.preventDefault(); break;
+        // Hold to charge the plunger; the keyup below releases it.
+        kb.plunge = true; queue.start = true; e.preventDefault(); break;
       case 'Enter':
+        // Impatient plunge: full power, no charging.
         queue.start = true; queue.launch = true; e.preventDefault(); break;
       default: break;
     }
@@ -60,12 +78,16 @@ export function bindInput(canvas) {
       case 'KeyA': flip('left', false); break;
       case 'ArrowRight':
       case 'KeyD': flip('right', false); break;
+      case 'Space':
+        if (kb.plunge) queue.release = true;
+        kb.plunge = false;
+        break;
       default: break;
     }
   });
 
   // Mouse: left third of the table works the left flipper, right third the right
-  // one, the middle launches or starts the dive.
+  // one, the middle charges the plunger (release fires it).
   const zone = (e) => {
     const rect = canvas.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
@@ -77,16 +99,21 @@ export function bindInput(canvas) {
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture?.(e.pointerId);
     const z = zone(e);
-    if (z === 'mid') { queue.start = true; queue.launch = true; }
+    if (z === 'mid') { queue.start = true; ms.plunge = true; }
     else ms[z] = true;
     e.preventDefault();
   });
 
   const release = (e) => {
     const z = zone(e);
-    if (z !== 'mid') ms[z] = false;
+    if (z === 'mid') {
+      if (ms.plunge) queue.release = true;
+      ms.plunge = false;
+    } else ms[z] = false;
   };
   canvas.addEventListener('pointerup', release);
-  canvas.addEventListener('pointercancel', () => { ms.left = false; ms.right = false; });
+  canvas.addEventListener('pointercancel', () => {
+    ms.left = false; ms.right = false; ms.plunge = false;
+  });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 }

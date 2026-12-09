@@ -279,7 +279,11 @@ export function step(world, dt, held) {
     ball.vx = 0;
     ball.vy = 0;
     if (held.launch) {
-      ball.vy = -PLUNGE_SPEED;
+      // Manual plunger (mejora 2): the caller says how hard the shot is
+      // (0..1 of PLUNGE_SPEED). Nothing named defaults to full power, so the
+      // screenshot autopilot keeps plunging exactly as it always did.
+      const power = typeof held.power === 'number' ? held.power : 1;
+      ball.vy = -PLUNGE_SPEED * power;
       world.mode = 'play';
       // One ball save per ball: the 8-second window arms on the first plunge
       // only. Re-arming on every relaunch made the save infinite — a player
@@ -383,7 +387,29 @@ export function step(world, dt, held) {
   // forever. Resting contacts are legitimate for a moment (SETTLE kills the
   // approach velocity), so the threshold is 2.5 s of near-zero speed.
   if (world.mode === 'play') {
+    // A soft plunge (or an unlucky bounce off the dome) can leave the ball
+    // back in the shooter lane. Real tables have a one-way gate there, so the
+    // ball goes to the cradle for another try instead of being lost: 0.6 s of
+    // rest inside the lane box and it is re-spawned, no drain, no ball spent.
+    const inLaneBox = ball.x > 694 && ball.x < 746 && ball.y > 880;
     const still = Math.hypot(ball.vx, ball.vy) < 40;
+    if (inLaneBox && still) {
+      world.laneFor = (world.laneFor || 0) + dt;
+      if (world.laneFor > 0.6) {
+        ball.x = LANE.spawnX;
+        ball.y = LANE.spawnY;
+        ball.vx = 0;
+        ball.vy = 0;
+        world.mode = 'lane';
+        world.ride = null;
+        world.laneFor = 0;
+        world.stuckFor = 0;
+        world.events.push({ type: 'relane', x: ball.x, y: ball.y });
+        return;
+      }
+    } else {
+      world.laneFor = 0;
+    }
     world.stuckFor = still ? (world.stuckFor || 0) + dt : 0;
     if (world.stuckFor > 2.5) {
       ball.x = LANE.spawnX;

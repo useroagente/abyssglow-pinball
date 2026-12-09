@@ -11,7 +11,10 @@ import { TARGETS, FLIPPERS, LANE } from './table.js';
 import { makeBall, step } from './physics.js';
 import { draw } from './render.js';
 import { sfx } from './audio.js';
-import { bindInput, heldLeft, heldRight, takeStart, takeLaunch, takeNudge } from './input.js';
+import {
+  bindInput, heldLeft, heldRight, heldPlunge,
+  takeStart, takeLaunch, takePlungeRelease, takeNudge,
+} from './input.js';
 
 const params = new URLSearchParams(window.location.search);
 const SHOT = params.get('shot'); // 'start' | 'play' | 'end' | null
@@ -65,6 +68,8 @@ function rng() {
 const LAUNCH_KICK = 220;   // px/s added sideways, centred on LAUNCH_BIAS
 const LAUNCH_BIAS = -30;   // mean sideways push at the top of the lane
 const LAUNCH_POWER = 0.06; // +/-6 % of PLUNGE_SPEED on the up-shoot
+const PLUNGE_CHARGE_S = 0.9;   // seconds of held plunger for a full charge
+const PLUNGE_MIN_POWER = 0.45; // what a bare tap sends: back to the cradle
 
 let world = freshWorld();
 
@@ -80,6 +85,10 @@ const game = {
   flash: { bumpers: [0, 0, 0], targets: [0, 0, 0], sling: 0, ramp: 0 },
   held: { left: false, right: false },
   autoLaunchAt: 0,
+  // Manual plunger (mejora 2): 0..1 charge held while Space is down, and
+  // whether this ball's launch was touched by the player at all.
+  plungeCharge: 0,
+  plungeTouched: false,
 };
 
 function play(name) {
@@ -132,6 +141,8 @@ function newGame() {
   game.popups = [];
   game.flash = { bumpers: [0, 0, 0], targets: [0, 0, 0], sling: 0, ramp: 0 };
   game.autoLaunchAt = world.t + 0.6;
+  game.plungeCharge = 0;
+  game.plungeTouched = false;
   resetTable();
   takeLaunch(); // a launch queued with the start press starts on the timer
   play('start');
@@ -249,6 +260,14 @@ function applyEvents() {
       case 'drain':
         onDrain();
         break;
+      case 'relane':
+        // A soft plunge rolled back into the shooter lane: the ball is back
+        // in the cradle, nothing was lost, and the player gets a moment to
+        // plunge by hand before the automatic launch takes over again.
+        game.autoLaunchAt = world.t + 1.5;
+        popup(e.x, e.y - 40, 'BACK TO THE CRADLE', '#8fd3ff');
+        play('wall');
+        break;
       default:
         break;
     }
@@ -286,11 +305,38 @@ function interactiveFrame(now, last) {
   const dt = Math.min(0.05, (now - last) / 1000);
   const nudge = takeNudge(); // drain the queue even when it cannot apply
   if (game.state === 'play') {
-    const launch = takeLaunch() || (world.mode === 'lane' && world.t >= game.autoLaunchAt);
-    update(dt, { left: heldLeft(), right: heldRight(), launch, nudge });
+    const inLane = world.mode === 'lane';
+    const touching = heldPlunge();
+    const released = takePlungeRelease();
+    if (inLane && touching) {
+      // Manual plunger (mejora 2): the hand is on the plunger, so the ball
+      // waits — the automatic launch only covers a ball nobody touched.
+      game.plungeCharge = Math.min(1, game.plungeCharge + dt / PLUNGE_CHARGE_S);
+      game.plungeTouched = true;
+      game.autoLaunchAt = Math.max(game.autoLaunchAt, world.t + 0.2);
+    } else if (!inLane) {
+      game.plungeCharge = 0;
+      game.plungeTouched = false;
+    }
+    const releaseLaunch = inLane && released;
+    const autoLaunch = inLane && world.t >= game.autoLaunchAt;
+    const launch = takeLaunch() || releaseLaunch || autoLaunch;
+    // An untouched ball plunges at full power; a touched one fires at the
+    // charge it managed to build, floored at the soft plunge — a shot too
+    // weak to leave the lane rolls back to the cradle instead of costing a
+    // ball (physics puts it back).
+    const power = game.plungeTouched && !autoLaunch
+      ? Math.max(PLUNGE_MIN_POWER, game.plungeCharge)
+      : 1;
+    update(dt, { left: heldLeft(), right: heldRight(), launch, power, nudge });
+    if (launch && world.mode !== 'lane') {
+      game.plungeCharge = 0;
+      game.plungeTouched = false;
+    }
   } else {
     if (takeStart()) newGame();
     takeLaunch(); // discard a launch queued together with the start press
+    takePlungeRelease(); // and a release that belongs to the start press
     update(dt, { left: false, right: false, launch: false, nudge: 0 });
   }
   draw(ctx, world, game);
@@ -420,6 +466,10 @@ function runShot() {
 }
 
 // ---- boot ------------------------------------------------------------------
+
+// Test hook (game/test/*.mjs): probes read the live state directly instead of
+// inferring it from the painted frame.
+globalThis.__abyss = { world: () => world, game: () => game };
 
 if (shotMode) {
   runShot();

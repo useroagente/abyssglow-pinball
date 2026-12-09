@@ -15,7 +15,9 @@ node serve.ts
 ```
 
 Then open http://localhost:8080. Keys: `A`/`←` for the left flipper, `D`/`→` for the right one,
-`Space` or `Enter` to launch, `Shift` + `←`/`→` to nudge the cabinet (three fast nudges and the
+hold `Space` to charge the plunger and release to fire (the `PWR` bar next to the shooter lane
+shows the power; a ball nobody touches still launches on its own at full power), `Enter` for an
+instant full plunge, `Shift` + `←`/`→` to nudge the cabinet (three fast nudges and the
 machine tilts: dead flippers until the ball drains, no scoring). The mouse works too — hold the
 left or right half of the table to
 flip. No build step, no network request: `game/` is plain static files.
