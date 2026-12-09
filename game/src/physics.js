@@ -29,6 +29,19 @@ const TILT_COST = 0.36;  // tilt meter filled per nudge (3 fast ones = TILT)
 const TILT_DECAY = 0.28; // meter units per second the player earns back
 const SHAKE_DECAY = 5;   // 1/s — the cabinet settles in ~0.2 s
 
+// The vent carries a ball at most ONCE per passage of the lower table.
+// Without this guard the ball can recycle itself: the ride drops it at
+// (318,238) into the bumper field, it comes back down the left channel
+// ~0.45 s later, and if it lingers in RAMP.zone until rampCd (1.2 s)
+// expires — a nudge, a graze off a wall — it is caught again and the whole
+// ride repeats. Nothing in that loop ever reaches the flippers, so the
+// player cannot touch the ball and it never drains (probe:
+// game/test/vent-probe.mjs measured 12 rides in a row).
+const VENT_RIDE_LIMIT = 1; // rides before the vent declines the ball
+const VENT_REARM_Y = 800;  // below this line the ball reached the flippers
+const VENT_PUSH_X = 560;   // px/s sideways the declined ball is shoved with
+const VENT_PUSH_Y = 480;   // px/s down — back into the table, not the ride
+
 // The vent ramp as a polyline with cumulative length, so the ride can be
 // walked at a constant speed in either direction.
 const RIDE = (() => {
@@ -274,6 +287,8 @@ export function step(world, dt, held) {
 
   // The plunger lane: the ball waits in its cradle until it is launched.
   if (world.mode === 'lane') {
+    // A new ball (drain, relane or cradle) starts a fresh vent passage.
+    world.ventRides = 0;
     ball.x = LANE.spawnX;
     ball.y = LANE.spawnY;
     ball.vx = 0;
@@ -358,12 +373,30 @@ export function step(world, dt, held) {
       ball.x >= RAMP.zone.x0 && ball.x <= RAMP.zone.x1 &&
       ball.y >= RAMP.zone.y0 && ball.y <= RAMP.zone.y1
     ) {
-      world.mode = 'ride';
-      world.ride = { s: 0 };
-      world.rampCd = RAMP.cooldown;
-      world.events.push({ type: 'rampEntry', x: ball.x, y: ball.y });
-      return;
+      if ((world.ventRides || 0) >= VENT_RIDE_LIMIT) {
+        // Declined: the vent has already carried this ball on this passage.
+        // Shove it back into the table instead of recycling it. The cooldown
+        // is re-armed too, so this runs once and not on every sub-step.
+        world.rampCd = RAMP.cooldown;
+        ball.vx += VENT_PUSH_X;
+        ball.vy += VENT_PUSH_Y;
+        world.events.push({ type: 'ventDeny', x: ball.x, y: ball.y });
+      } else {
+        world.ventRides = (world.ventRides || 0) + 1;
+        world.mode = 'ride';
+        world.ride = { s: 0 };
+        world.rampCd = RAMP.cooldown;
+        world.events.push({ type: 'rampEntry', x: ball.x, y: ball.y });
+        return;
+      }
     }
+  }
+
+  // Reaching the lower table (the flipper mouth) is real progress: the vent
+  // may carry the ball again on the next passage down the left channel.
+  if (world.mode === 'play' && ball.y > VENT_REARM_Y
+      && ball.x > 215 && ball.x < 553) {
+    world.ventRides = 0;
   }
 
   // Anything that leaves the table is a drain; the lane takes the ball back.

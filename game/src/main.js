@@ -40,6 +40,7 @@ function freshWorld() {
     events: [],   // physics pushes {type,x,y,...} here; this file scores them
     ride: null,
     rampCd: 0,
+    ventRides: 0, // vent rides taken on this passage of the lower table
     saveUntil: -999,
     saveUsed: false,  // the ball save is spent after it fires; rearmed per ball
     stuckFor: 0,  // seconds the ball has been at rest while in play (physics)
@@ -233,6 +234,13 @@ function applyEvents() {
         game.flash.ramp = 1;
         addScore(1000, e.x, e.y - 20);
         popup(e.x, e.y - 56, 'VENT RIDES!', '#ffd9a0');
+        play('ramp');
+        break;
+      case 'ventDeny':
+        // The vent already carried this ball on this passage: physics.js
+        // pushes the ball back into the table instead of recycling it.
+        game.flash.ramp = 1;
+        popup(e.x, e.y - 46, 'VENT PRESSURE!', '#ffd9a0');
         play('ramp');
         break;
       case 'wall':
