@@ -2,10 +2,19 @@
 
 const kb = { left: false, right: false };
 const ms = { left: false, right: false };
-const queue = { start: false, launch: false };
+const queue = { start: false, launch: false, nudge: 0 };
 
 export function heldLeft() { return kb.left || ms.left; }
 export function heldRight() { return kb.right || ms.right; }
+
+// One sideways cabinet shove per keypress, signed: -1 left, +1 right.
+// Edge-triggered (the keydown guard below drops e.repeat), so holding the
+// keys cannot machine-gun the tilt meter.
+export function takeNudge() {
+  const v = queue.nudge;
+  queue.nudge = 0;
+  return v;
+}
 
 export function takeStart() {
   const v = queue.start;
@@ -30,9 +39,12 @@ export function bindInput(canvas) {
     switch (e.code) {
       case 'ArrowLeft':
       case 'KeyA':
+        // Shift + side = nudge the cabinet instead of working the flipper.
+        if (e.shiftKey) { queue.nudge = -1; e.preventDefault(); break; }
         flip('left', true); e.preventDefault(); break;
       case 'ArrowRight':
       case 'KeyD':
+        if (e.shiftKey) { queue.nudge = 1; e.preventDefault(); break; }
         flip('right', true); e.preventDefault(); break;
       case 'Space':
         queue.launch = true; queue.start = true; e.preventDefault(); break;

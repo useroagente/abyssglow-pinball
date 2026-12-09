@@ -23,6 +23,11 @@ const HOLD = 0.12;       // s a scoring object stays quiet after firing
 const RIDE_SPEED = 780;  // px/s along the vent ramp path
 const SETTLE = 30;       // px/s below which a contact stops bouncing
 const GRIP = 0.003;      // tangential drag per sub-step against a rail
+const NUDGE_KICK = 300;  // px/s one nudge adds sideways
+const NUDGE_LIFT = 110;  // px/s the shove gives the ball upward
+const TILT_COST = 0.36;  // tilt meter filled per nudge (3 fast ones = TILT)
+const TILT_DECAY = 0.28; // meter units per second the player earns back
+const SHAKE_DECAY = 5;   // 1/s — the cabinet settles in ~0.2 s
 
 // The vent ramp as a polyline with cumulative length, so the ride can be
 // walked at a constant speed in either direction.
@@ -247,9 +252,18 @@ export function step(world, dt, held) {
   const now = world.t;
   world.rampCd = Math.max(0, world.rampCd - dt);
 
+  // The tilt meter breathes: nudges fill it, time gives it back. The visual
+  // shake decays here too, so render.js only has to read it.
+  if (world.tiltCharge > 0 && !world.tilted) {
+    world.tiltCharge = Math.max(0, world.tiltCharge - TILT_DECAY * dt);
+  }
+  if (world.shake > 0) world.shake = Math.max(0, world.shake - SHAKE_DECAY * dt);
+
   // Flippers move on wall-clock time; the ball then meets where they are.
+  // A tilted machine has dead flippers: they droop back to rest and stay
+  // there until the ball drains.
   for (const f of FLIPPERS) {
-    const up = f.side === 'left' ? held.left : held.right;
+    const up = !world.tilted && (f.side === 'left' ? held.left : held.right);
     const target = up ? f.up : f.rest;
     const speed = up ? FLIP_UP : FLIP_DOWN;
     const delta = target - f.angle;
@@ -280,6 +294,24 @@ export function step(world, dt, held) {
   if (world.mode === 'ride') {
     rideStep(world, dt);
     return;
+  }
+
+  // Nudge: one sideways shove of the cabinet per keypress (Shift + arrow,
+  // edge-triggered in input.js). Only while the ball is actually in play —
+  // the lane and the vent ride return above. Each shove feeds the tilt
+  // meter; a full meter tilts the machine (dead flippers until the drain,
+  // no scoring — rules live in main.js).
+  if (held.nudge && !world.tilted) {
+    ball.vx += held.nudge * NUDGE_KICK;
+    ball.vy -= NUDGE_LIFT;
+    world.tiltCharge = Math.min(1, world.tiltCharge + TILT_COST);
+    world.shake = 1;
+    world.shakeDir = held.nudge;
+    world.events.push({ type: 'nudge', x: ball.x, y: ball.y, dir: held.nudge });
+    if (world.tiltCharge >= 1) {
+      world.tilted = true;
+      world.events.push({ type: 'tilt', x: ball.x, y: ball.y });
+    }
   }
 
   // Sub-steps keep a fast ball from tunnelling through a thin target.

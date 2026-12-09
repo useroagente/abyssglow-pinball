@@ -11,7 +11,7 @@ import { TARGETS, FLIPPERS, LANE } from './table.js';
 import { makeBall, step } from './physics.js';
 import { draw } from './render.js';
 import { sfx } from './audio.js';
-import { bindInput, heldLeft, heldRight, takeStart, takeLaunch } from './input.js';
+import { bindInput, heldLeft, heldRight, takeStart, takeLaunch, takeNudge } from './input.js';
 
 const params = new URLSearchParams(window.location.search);
 const SHOT = params.get('shot'); // 'start' | 'play' | 'end' | null
@@ -40,6 +40,10 @@ function freshWorld() {
     saveUntil: -999,
     saveUsed: false,  // the ball save is spent after it fires; rearmed per ball
     stuckFor: 0,  // seconds the ball has been at rest while in play (physics)
+    tiltCharge: 0, // nudge meter: 3 fast nudges fill it and tilt the machine
+    tilted: false, // dead flippers + no scoring until this ball drains
+    shake: 0,      // 1 → 0 visual cabinet shake after a nudge
+    shakeDir: 1,   // which way the shove went (-1 left, +1 right)
     rngState: (SEED >>> 0) || 1, // mulberry32 state: flat, survives the snapshot
   };
 }
@@ -101,6 +105,7 @@ function tallyPts(key, pts) {
 }
 
 function addScore(base, x, y) {
+  if (world.tilted) return 0; // a tilted machine scores nothing
   const pts = base * game.mult;
   game.score += pts;
   tallyPts(`x${base}`, pts);
@@ -135,6 +140,7 @@ function newGame() {
 // ---- scoring (physics events -> rules) -------------------------------------
 
 function payBank(i) {
+  if (world.tilted) return; // no bank progress while tilted either
   const tg = TARGETS[i];
   if (tg.down) return;
   tg.down = true;
@@ -159,8 +165,15 @@ function payBank(i) {
 
 function onDrain() {
   play('drain');
+  // A tilt is never saved: the machine is dead until this ball is gone.
+  const tilted = world.tilted;
+  if (tilted) {
+    world.tilted = false;
+    world.tiltCharge = 0;
+    popup(384, 660, 'TILT — BALL LOST', '#ff8fa8', true);
+  }
   if (game.state !== 'play') return;
-  if (world.t < world.saveUntil) {
+  if (!tilted && world.t < world.saveUntil) {
     popup(384, 720, 'SAVED!', '#7dffb0');
     play('save');
     // The save is spent: the relaunch does not re-arm it (otherwise every
@@ -214,6 +227,14 @@ function applyEvents() {
       case 'wall':
         play('wall');
         break;
+      case 'nudge':
+        play('nudge');
+        popup(e.x, e.y - 34, 'NUDGE', '#ffd166');
+        break;
+      case 'tilt':
+        play('tilt');
+        popup(e.x, e.y - 46, 'TILT!', '#ff5ea8', true);
+        break;
       case 'flip':
         play('flip');
         break;
@@ -263,13 +284,14 @@ function update(dt, held) {
 
 function interactiveFrame(now, last) {
   const dt = Math.min(0.05, (now - last) / 1000);
+  const nudge = takeNudge(); // drain the queue even when it cannot apply
   if (game.state === 'play') {
     const launch = takeLaunch() || (world.mode === 'lane' && world.t >= game.autoLaunchAt);
-    update(dt, { left: heldLeft(), right: heldRight(), launch });
+    update(dt, { left: heldLeft(), right: heldRight(), launch, nudge });
   } else {
     if (takeStart()) newGame();
     takeLaunch(); // discard a launch queued together with the start press
-    update(dt, { left: false, right: false, launch: false });
+    update(dt, { left: false, right: false, launch: false, nudge: 0 });
   }
   draw(ctx, world, game);
 }

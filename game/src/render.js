@@ -476,8 +476,9 @@ function drawStart(ctx, game, t) {
   ctx.fillStyle = 'rgba(210,240,255,0.85)';
   ctx.font = `400 16px ${FONT}`;
   ctx.fillText('A / ←  left flipper      D / →  right flipper      Space  plunge', 384, 612);
-  ctx.fillText('Drop all three vent targets to bank: bonus score and × up to ×5', 384, 646);
-  ctx.fillText('The thermal vent catches a ball on the left and rides it into the bumpers', 384, 680);
+  ctx.fillText('Shift + ←/→  nudge the cabinet — three fast nudges and you TILT', 384, 646);
+  ctx.fillText('Drop all three vent targets to bank: bonus score and × up to ×5', 384, 680);
+  ctx.fillText('The thermal vent catches a ball on the left and rides it into the bumpers', 384, 714);
   ctx.restore();
 }
 
@@ -519,11 +520,67 @@ function drawOver(ctx, game, t) {
   ctx.restore();
 }
 
+// The machine is tilted: dead flippers until the ball drains.
+function drawTiltBanner(ctx) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = '#ff2d6f';
+  ctx.shadowBlur = 30;
+  ctx.fillStyle = '#ff8fa8';
+  ctx.font = `700 76px ${FONT}`;
+  ctx.fillText('TILT!', 384, 500);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(255,214,226,0.92)';
+  ctx.font = `400 18px ${FONT}`;
+  ctx.fillText('flippers are dead · the ball drains · no scoring', 384, 556);
+  ctx.restore();
+}
+
+// How close the next shove is to tilting the machine: a small meter above
+// the ball-save box, hidden until the player has actually nudged.
+function drawTiltMeter(ctx, world) {
+  const charge = world.tiltCharge || 0;
+  if (world.tilted || charge < 0.02) return;
+  const hot = charge > 0.66;
+  ctx.save();
+  label(ctx, 'TILT', 695, 886, 'right', hot ? '#ff8fa8' : '#ffd166');
+  const x = 565;
+  const y = 894;
+  const w = 130;
+  const h = 10;
+  ctx.fillStyle = 'rgba(14,6,14,0.85)';
+  ctx.strokeStyle = hot ? 'rgba(255,120,160,0.85)' : 'rgba(255,209,102,0.55)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 5);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = hot ? '#ff5e8a' : '#ffd166';
+  ctx.beginPath();
+  ctx.roundRect(x + 2, y + 2, (w - 4) * Math.min(1, charge), h - 4, 3);
+  ctx.fill();
+  ctx.restore();
+}
+
 /** Paint one full frame: ambience, table, ball, HUD, then any overlay. */
 export function draw(ctx, world, game) {
   const t = world.t;
   ensureMotes(game.seed);
   ctx.clearRect(0, 0, W, H);
+  // A nudge shakes the whole cabinet — camera included. The base fill keeps
+  // the shake from revealing cleared pixels at the edges.
+  const shake = world.shake || 0;
+  const shaking = shake > 0.01;
+  if (shaking) {
+    ctx.fillStyle = '#01060d';
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(
+      Math.sin(t * 62) * (world.shakeDir || 1) * shake * 7,
+      Math.cos(t * 47) * shake * 2.5,
+    );
+  }
   drawBackground(ctx, t);
   drawVent(ctx, t);
   drawWalls(ctx, game);
@@ -537,4 +594,7 @@ export function draw(ctx, world, game) {
   drawPopups(ctx, game);
   if (game.state === 'start') drawStart(ctx, game, t);
   else if (game.state === 'over') drawOver(ctx, game, t);
+  else if (world.tilted) drawTiltBanner(ctx);
+  drawTiltMeter(ctx, world);
+  if (shaking) ctx.restore();
 }

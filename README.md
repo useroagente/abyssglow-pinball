@@ -15,7 +15,9 @@ node serve.ts
 ```
 
 Then open http://localhost:8080. Keys: `A`/`←` for the left flipper, `D`/`→` for the right one,
-`Space` or `Enter` to launch; the mouse works too — hold the left or right half of the table to
+`Space` or `Enter` to launch, `Shift` + `←`/`→` to nudge the cabinet (three fast nudges and the
+machine tilts: dead flippers until the ball drains, no scoring). The mouse works too — hold the
+left or right half of the table to
 flip. No build step, no network request: `game/` is plain static files.
 
 To write the hand-in (game copy + screenshots + dossier):
