@@ -53,6 +53,8 @@ export const sfx = {
   save() { [784, 988, 1175].forEach((f, i) => tone(f, 0.14, 'sine', 0.09, f, i * 0.07)); },
   drain() { tone(300, 0.7, 'sine', 0.11, 70); bubble(320); },
   mult() { [659, 880, 1175, 1568].forEach((f, i) => tone(f, 0.2, 'triangle', 0.1, f, i * 0.08)); },
+  jackpot() { [784, 988, 1319, 1568, 2093].forEach((f, i) => tone(f, 0.24, 'sawtooth', 0.1, f, i * 0.06)); },
+  spinner() { tone(1200, 0.08, 'square', 0.06, 1800); tone(1600, 0.06, 'triangle', 0.05, 2400, 0.03); },
   nudge() { tone(96, 0.16, 'sine', 0.14, 54); tone(150, 0.09, 'triangle', 0.06, 90, 0.02); },
   tilt() { tone(140, 0.55, 'square', 0.08, 62); tone(70, 0.7, 'sawtooth', 0.06, 40, 0.05); },
   over() { [523, 440, 349, 262].forEach((f, i) => tone(f, 0.34, 'triangle', 0.1, f * 0.75, i * 0.16)); },

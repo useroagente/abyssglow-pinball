@@ -47,6 +47,9 @@ export const WALLS = [
   [285, 845, 215, 855, 'sling'],
   [553, 745, 483, 845, 'sling'],
   [483, 845, 553, 855, 'sling'],
+  // The right trench ramp guide: a vertical rail that steers a ball coming
+  // down the right channel into the ramp's mouth.
+  [620, 670, 620, 410, 'ramp'],
   // Inlane guides: funnel a ball dropping beside a slingshot toward the base
   // of its flipper, closing the dead 40px gap between the sling wall and the
   // flipper pivot where a ball could fall straight past the flipper.
@@ -86,9 +89,28 @@ export const RAMP = {
   cooldown: 1.2,
 };
 
+// The trench current ramp: the mirror of the thermal vent on the right flank,
+// rising from the right channel up into the bumper field (the second ramp).
+export const RIGHT_RAMP = {
+  zone: { x0: 575, x1: 695, y0: 540, y1: 670 },
+  path: [[645, 610], [645, 470], [610, 352], [530, 272], [448, 238]],
+  exitSpeed: 1020,
+  cooldown: 1.2,
+};
+
 export const LANE = { x0: 706, y0: 860, spawnX: 720, spawnY: 927 };
 
 // The Abyssal Guardian Post: a retractable luminous peg between the two
 // flippers that blocks straight-down-the-middle drains while it is up
 // (world.guardianUntil > world.t).
 export const GUARDIAN_POST = { x: 384, y: 892, r: 14 };
+
+// The Kraken Core: the living centrepiece of the table. Hitting it charges the
+// kraken (0 → 1 → 2 → 3); the third charge unleashes the Pearl Multiball.
+export const KRAKEN_CORE = { x: 384, y: 585, r: 34 };
+
+// The Abyssal Turbine: a pass-through spinner at the mouth of the middle lane.
+export const SPINNER = { x: 215, y: 560, r: 22 };
+
+// The Skill Shot target at the top of the shooter lane exit.
+export const SKILL_TARGET = { x: 645, y: 310, r: 20 };

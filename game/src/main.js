@@ -32,18 +32,23 @@ window.addEventListener('error', (e) => {
 // ---- state -----------------------------------------------------------------
 
 function freshWorld() {
+  const balls = [makeBall(LANE.spawnX, LANE.spawnY)];
   return {
-    ball: makeBall(LANE.spawnX, LANE.spawnY),
+    balls,
+    ball: balls[0], // primary alias; always balls[0] while in play
     t: 0,
-    mode: 'lane', // 'lane' (waiting for the plunger) | 'play' | 'ride' (the vent)
+    mode: 'lane', // 'lane' (waiting for the plunger) | 'play' | 'ride' (a ramp)
     hold: {},     // per-object cooldown bookkeeping for the physics
     events: [],   // physics pushes {type,x,y,...} here; this file scores them
     ride: null,
     rampCd: 0,
-    ventRides: 0, // vent rides taken on this passage of the lower table
+    ventRides: 0, // ramp rides taken on this passage of the lower table
     saveUntil: -999,
     saveUsed: false,  // the ball save is spent after it fires; rearmed per ball
     guardianUntil: -999, // the Abyssal Guardian Post is up while world.t < this
+    spinnerVel: 0,  // visual spin of the Abyssal Turbine
+    skillUntil: -999, // skill-shot window: first qualifying hit after launch
+    skillDone: false,
     stuckFor: 0,  // seconds the ball has been at rest while in play (physics)
     tiltCharge: 0, // nudge meter: 3 fast nudges fill it and tilt the machine
     tilted: false, // dead flippers + no scoring until this ball drains
@@ -91,6 +96,10 @@ const game = {
   // whether this ball's launch was touched by the player at all.
   plungeCharge: 0,
   plungeTouched: false,
+  krakenCharge: 0, // 0 → 1 → 2 → 3; the third charge unleashes Pearl Multiball
+  combo: 0,        // current combo chain length
+  comboAt: -999,   // world.t of the last combo-worthy hit
+  multiball: false, // Pearl Multiball active
 };
 
 function play(name) {
@@ -124,6 +133,100 @@ function addScore(base, x, y) {
   return pts;
 }
 
+// A flat bonus (not multiplied again) credited to the score and the audit.
+function bonusPts(pts, x, y, text, color, big) {
+  if (world.tilted) return;
+  game.score += pts;
+  tallyPts('bonus', pts);
+  popup(x, y, text, color, big);
+}
+
+// Every Kraken hit (or a completed vent bank) charges the kraken; the third
+// charge unleashes the Pearl Multiball — two extra pearls on the table.
+function chargeKraken() {
+  if (game.multiball) return;
+  game.krakenCharge = Math.min(3, game.krakenCharge + 1);
+  if (game.krakenCharge >= 3) triggerPearlMultiball();
+}
+
+function triggerPearlMultiball() {
+  game.krakenCharge = 0;
+  game.multiball = true;
+  world.guardianUntil = world.t + 15; // the guardian post guards the drain
+  const b1 = makeBall(350, 520);
+  b1.vx = -140; b1.vy = -300;
+  const b2 = makeBall(418, 520);
+  b2.vx = 140; b2.vy = -300;
+  world.balls.push(b1, b2);
+  popup(384, 560, 'PEARL MULTIBALL!', '#ff6ad5', true);
+  play('mult');
+}
+
+// Hitting ramps, targets, the spinner or the kraken inside a 4 s window
+// chains the combo: ×2, ×3, ×4… with a growing bonus.
+function advanceComboChain(x, y) {
+  if (world.tilted) return;
+  const now = world.t;
+  game.combo = (game.combo > 0 && now - game.comboAt <= 4) ? game.combo + 1 : 1;
+  game.comboAt = now;
+  if (game.combo >= 2) {
+    const bonus = 250 * game.combo * game.mult;
+    game.score += bonus;
+    tallyPts('bonus', bonus);
+    popup(x, y - 60, `COMBO ×${game.combo}! +${bonus}`, '#ff6ad5', game.combo >= 3);
+  }
+}
+
+// A clean first shot within 3 s of the launch: a skill shot with extra save.
+function scoreSkillShot(x, y) {
+  if (world.tilted || world.skillDone || world.t > world.skillUntil) return;
+  world.skillDone = true;
+  bonusPts(1500, x, y - 70, 'SKILL SHOT! +1,500', '#7dffb0', true);
+  world.saveUntil = Math.max(world.saveUntil, world.t + 4);
+  play('save');
+}
+
+function scoreKrakenCore(e) {
+  addScore(500, e.x, e.y - 44);
+  popup(e.x, e.y - 70, 'KRAKEN CORE', '#59f2ff');
+  play('bumper');
+  chargeKraken();
+  advanceComboChain(e.x, e.y);
+}
+
+function scoreTurbineSpinner(e) {
+  addScore(150, e.x, e.y - 30);
+  play('spinner');
+  advanceComboChain(e.x, e.y);
+}
+
+// A ramp exit pays its base ride — or a Jackpot while Pearl Multiball runs.
+function rideThermalVentRamp(e) {
+  if (game.multiball) {
+    const pts = addScore(5000, e.x, e.y - 20);
+    popup(e.x, e.y - 56, `JACKPOT! +${pts}`, '#ffd166', true);
+    play('jackpot');
+  } else {
+    addScore(1000, e.x, e.y - 20);
+    popup(e.x, e.y - 56, 'VENT RIDES!', '#ffd9a0');
+    play('ramp');
+  }
+  advanceComboChain(e.x, e.y);
+}
+
+function rideTrenchCurrentRamp(e) {
+  if (game.multiball) {
+    const pts = addScore(5000, e.x, e.y - 20);
+    popup(e.x, e.y - 56, `JACKPOT! +${pts}`, '#ffd166', true);
+    play('jackpot');
+  } else {
+    addScore(1000, e.x, e.y - 20);
+    popup(e.x, e.y - 56, 'TRENCH RIDES!', '#7dffb0');
+    play('ramp');
+  }
+  advanceComboChain(e.x, e.y);
+}
+
 function resetTable() {
   for (const t of TARGETS) t.down = false;
   for (const f of FLIPPERS) {
@@ -145,6 +248,10 @@ function newGame() {
   game.autoLaunchAt = world.t + 0.6;
   game.plungeCharge = 0;
   game.plungeTouched = false;
+  game.krakenCharge = 0;
+  game.combo = 0;
+  game.comboAt = -999;
+  game.multiball = false;
   resetTable();
   takeLaunch(); // a launch queued with the start press starts on the timer
   play('start');
@@ -171,6 +278,7 @@ function payBank(i) {
     tallyPts('bonus', bonus);
     popup(384, 430, `VENT BANK! +${bonus}  ×${game.mult}`, '#59f2ff', true);
     play('mult');
+    chargeKraken();
   } else {
     popup(384, 470, `BANK ${game.bank}/3`, '#8ff4ff');
   }
@@ -225,17 +333,45 @@ function applyEvents() {
         break;
       case 'target':
         payBank(e.index);
+        scoreSkillShot(e.x, e.y);
+        advanceComboChain(e.x, e.y);
         break;
       case 'rampEntry':
         game.flash.ramp = 1;
         addScore(300, e.x, e.y - 20);
         play('ramp');
+        scoreSkillShot(e.x, e.y);
         break;
       case 'rampExit':
         game.flash.ramp = 1;
-        addScore(1000, e.x, e.y - 20);
-        popup(e.x, e.y - 56, 'VENT RIDES!', '#ffd9a0');
+        rideThermalVentRamp(e);
+        break;
+      case 'rightRampEntry':
+        game.flash.ramp = 1;
+        addScore(300, e.x, e.y - 20);
         play('ramp');
+        scoreSkillShot(e.x, e.y);
+        break;
+      case 'rightRampExit':
+        game.flash.ramp = 1;
+        rideTrenchCurrentRamp(e);
+        break;
+      case 'krakenHit':
+        scoreKrakenCore(e);
+        break;
+      case 'spinner':
+        scoreTurbineSpinner(e);
+        break;
+      case 'skillTarget':
+        scoreSkillShot(e.x, e.y);
+        advanceComboChain(e.x, e.y);
+        break;
+      case 'multiballDrain':
+        if (world.balls.length <= 1) game.multiball = false;
+        play('drain');
+        break;
+      case 'guardian':
+        play('wall');
         break;
       case 'ventDeny':
         // The vent already carried this ball on this passage: physics.js
@@ -265,6 +401,9 @@ function applyEvents() {
         // unplayable. Same seed -> same run (the screenshot modes rely on it).
         world.ball.vx += (rng() - 0.5) * LAUNCH_KICK + LAUNCH_BIAS;
         world.ball.vy *= 1 + (rng() - 0.5) * 2 * LAUNCH_POWER;
+        // The skill-shot window opens on the launch and closes 3 s later.
+        world.skillUntil = world.t + 3;
+        world.skillDone = false;
         break;
       case 'drain':
         onDrain();

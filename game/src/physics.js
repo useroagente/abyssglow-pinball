@@ -7,7 +7,8 @@
 
 import {
   W, H, BALL_R, GRAVITY, MAX_SPEED, PLUNGE_SPEED,
-  WALLS, BUMPERS, POSTS, TARGETS, FLIPPERS, RAMP, LANE, GUARDIAN_POST,
+  WALLS, BUMPERS, POSTS, TARGETS, FLIPPERS, RAMP, RIGHT_RAMP, LANE,
+  GUARDIAN_POST, KRAKEN_CORE, SPINNER, SKILL_TARGET,
 } from './table.js';
 
 // Restitution by wall kind: the outer rail eats the ball's speed, the
@@ -42,20 +43,22 @@ const VENT_REARM_Y = 800;  // below this line the ball reached the flippers
 const VENT_PUSH_X = 560;   // px/s sideways the declined ball is shoved with
 const VENT_PUSH_Y = 480;   // px/s down — back into the table, not the ride
 
-// The vent ramp as a polyline with cumulative length, so the ride can be
-// walked at a constant speed in either direction.
-const RIDE = (() => {
+// The two ramps as polylines with cumulative length, so a ride can be walked
+// at a constant speed in either direction. Each ride names its ramp.
+const RAMPS = { left: RAMP, right: RIGHT_RAMP };
+function buildRide(ramp) {
   const segs = [];
   let total = 0;
-  for (let i = 0; i + 1 < RAMP.path.length; i++) {
-    const [x0, y0] = RAMP.path[i];
-    const [x1, y1] = RAMP.path[i + 1];
+  for (let i = 0; i + 1 < ramp.path.length; i++) {
+    const [x0, y0] = ramp.path[i];
+    const [x1, y1] = ramp.path[i + 1];
     const len = Math.hypot(x1 - x0, y1 - y0);
     segs.push({ x0, y0, x1, y1, len, at: total });
     total += len;
   }
   return { segs, total };
-})();
+}
+const RIDES = { left: buildRide(RAMP), right: buildRide(RIGHT_RAMP) };
 
 export function makeBall(x, y) {
   return { x, y, vx: 0, vy: 0, r: BALL_R };
@@ -228,9 +231,11 @@ function hitFlipper(ball, f, world, now) {
   }
 }
 
-// Walk the ball along the vent ramp path, then fire it out into the bumpers.
+// Walk the ball along a ramp path, then fire it out into the bumpers.
 function rideStep(world, dt) {
   const ride = world.ride;
+  const ramp = RAMPS[ride.ramp];
+  const RIDE = RIDES[ride.ramp];
   ride.s += RIDE_SPEED * dt;
   if (ride.s >= RIDE.total) {
     const last = RIDE.segs[RIDE.segs.length - 1];
@@ -238,11 +243,14 @@ function rideStep(world, dt) {
     const diry = (last.y1 - last.y0) / last.len;
     world.ball.x = last.x1;
     world.ball.y = last.y1;
-    world.ball.vx = dirx * RAMP.exitSpeed;
-    world.ball.vy = diry * RAMP.exitSpeed;
+    world.ball.vx = dirx * ramp.exitSpeed;
+    world.ball.vy = diry * ramp.exitSpeed;
     world.ride = null;
     world.mode = 'play';
-    world.events.push({ type: 'rampExit', x: last.x1, y: last.y1 });
+    world.events.push({
+      type: ride.ramp === 'left' ? 'rampExit' : 'rightRampExit',
+      x: last.x1, y: last.y1,
+    });
     return;
   }
   let seg = RIDE.segs[0];
@@ -259,11 +267,70 @@ function rideStep(world, dt) {
   world.ball.vy = 0;
 }
 
+function inZone(ball, zone) {
+  return ball.x >= zone.x0 && ball.x <= zone.x1 && ball.y >= zone.y0 && ball.y <= zone.y1;
+}
+
+// Integrate one ball through one sub-step: gravity, walls, scoring objects,
+// flippers, the guardian post, the kraken core, the spinner and the skill-shot
+// target. Every ball in world.balls runs through here; only the primary ball
+// is ever caught by a ramp ride afterwards.
+function integrateBall(world, ball, h, now) {
+  ball.vy += GRAVITY * h;
+  const speed = Math.hypot(ball.vx, ball.vy);
+  if (speed > MAX_SPEED) {
+    ball.vx = (ball.vx / speed) * MAX_SPEED;
+    ball.vy = (ball.vy / speed) * MAX_SPEED;
+  }
+  ball.x += ball.vx * h;
+  ball.y += ball.vy * h;
+
+  for (const seg of WALLS) hitSegment(ball, seg, seg[4], world, now);
+
+  for (let b = 0; b < BUMPERS.length; b++) {
+    // A shallow copy carries the index: never mutate the exported BUMPERS
+    // array (physics runs 480 Hz and must not scribble on table geometry).
+    const bumper = { ...BUMPERS[b], index: b };
+    hitCircle(ball, bumper, `bumper${b}`, 0.88, BUMPER_KICK, world, now, 'bumper');
+  }
+  for (let p = 0; p < POSTS.length; p++) {
+    hitCircle(ball, POSTS[p], `post${p}`, 0.74, 0, world, now, null);
+  }
+  for (let t = 0; t < TARGETS.length; t++) {
+    const target = TARGETS[t];
+    if (target.down) continue;
+    if (hitTarget(ball, target) && fire(world, `target${t}`, now)) {
+      world.events.push({ type: 'target', x: target.x, y: target.y, index: t });
+    }
+  }
+  for (const f of FLIPPERS) hitFlipper(ball, f, world, now);
+
+  // The Abyssal Guardian Post: while it is up (world.guardianUntil > now),
+  // it blocks the center drain between the flippers.
+  if (world.guardianUntil > now) {
+    hitCircle(ball, GUARDIAN_POST, 'guardian', 0.85, 240, world, now, 'guardian');
+  }
+
+  // The Kraken Core: a solid bumper in the centre of the table.
+  hitCircle(ball, KRAKEN_CORE, 'kraken', 0.85, 420, world, now, 'krakenHit');
+
+  // The Abyssal Turbine: a pass-through sensor (no bounce) that reads speed.
+  if (Math.hypot(ball.x - SPINNER.x, ball.y - SPINNER.y) < ball.r + SPINNER.r) {
+    world.spinnerVel = Math.min(40, (world.spinnerVel || 0) + speed * 0.02);
+    if (fire(world, 'spinner', now)) {
+      world.events.push({ type: 'spinner', x: SPINNER.x, y: SPINNER.y });
+    }
+  }
+
+  // The Skill Shot target at the shooter-lane exit.
+  hitCircle(ball, SKILL_TARGET, 'skillTarget', 0.8, 0, world, now, 'skillTarget');
+}
+
 // Advance the world by dt seconds. `held` is { left, right, launch }.
 export function step(world, dt, held) {
-  const ball = world.ball;
   const now = world.t;
   world.rampCd = Math.max(0, world.rampCd - dt);
+  if (world.spinnerVel > 0) world.spinnerVel = Math.max(0, world.spinnerVel - 8 * dt);
 
   // The tilt meter breathes: nudges fill it, time gives it back. The visual
   // shake decays here too, so render.js only has to read it.
@@ -289,6 +356,9 @@ export function step(world, dt, held) {
   if (world.mode === 'lane') {
     // A new ball (drain, relane or cradle) starts a fresh vent passage.
     world.ventRides = 0;
+    world.balls = [world.balls[0]]; // multiball extras are gone once we are back in the cradle
+    world.ball = world.balls[0];
+    const ball = world.ball;
     ball.x = LANE.spawnX;
     ball.y = LANE.spawnY;
     ball.vx = 0;
@@ -318,120 +388,108 @@ export function step(world, dt, held) {
     return;
   }
 
-  // Nudge: one sideways shove of the cabinet per keypress (Shift + arrow,
-  // edge-triggered in input.js). Only while the ball is actually in play —
-  // the lane and the vent ride return above. Each shove feeds the tilt
-  // meter; a full meter tilts the machine (dead flippers until the drain,
-  // no scoring — rules live in main.js).
+  // Nudge: one shove of the cabinet per keypress (Shift + arrow, edge-triggered
+  // in input.js). It moves every ball in play; the lane and the ride return
+  // above. Each shove feeds the tilt meter; a full meter tilts the machine.
   if (held.nudge && !world.tilted) {
-    if (held.nudge === 2) {
-      // Central nudge (Shift+↑/↓): a pure vertical lift with a small steer
-      // to break the dead-center symmetry, saving a ball heading down the
-      // middle between the flippers.
-      ball.vy -= NUDGE_LIFT * 1.8;
-      ball.vx += (ball.x < 384 ? -90 : 90);
-      world.shakeDir = ball.x < 384 ? -1 : 1;
-    } else {
-      ball.vx += held.nudge * NUDGE_KICK;
-      ball.vy -= NUDGE_LIFT;
-      world.shakeDir = held.nudge;
+    const primary = world.ball;
+    for (const b of world.balls) {
+      if (held.nudge === 2) {
+        // Central nudge (Shift+↑/↓): a pure vertical lift with a small steer
+        // to break the dead-center symmetry.
+        b.vy -= NUDGE_LIFT * 1.8;
+        b.vx += (b.x < 384 ? -90 : 90);
+      } else {
+        b.vx += held.nudge * NUDGE_KICK;
+        b.vy -= NUDGE_LIFT;
+      }
     }
+    world.shakeDir = held.nudge === 2 ? (primary.x < 384 ? -1 : 1) : held.nudge;
     world.tiltCharge = Math.min(1, world.tiltCharge + TILT_COST);
     world.shake = 1;
-    world.events.push({ type: 'nudge', x: ball.x, y: ball.y, dir: held.nudge });
+    world.events.push({ type: 'nudge', x: primary.x, y: primary.y, dir: held.nudge });
     if (world.tiltCharge >= 1) {
       world.tilted = true;
-      world.events.push({ type: 'tilt', x: ball.x, y: ball.y });
+      world.events.push({ type: 'tilt', x: primary.x, y: primary.y });
     }
   }
 
-  // Sub-steps keep a fast ball from tunnelling through a thin target.
+  // Sub-steps keep a fast ball from tunnelling through a thin target. Every
+  // ball in play is integrated, then the primary ball alone may be caught by
+  // a ramp (multiball extras just bounce off the walls).
   const total = Math.min(dt, 1 / 30);
   const n = Math.max(1, Math.ceil(total / (1 / 480)));
   const h = total / n;
   for (let i = 0; i < n; i++) {
-    ball.vy += GRAVITY * h;
-    const speed = Math.hypot(ball.vx, ball.vy);
-    if (speed > MAX_SPEED) {
-      ball.vx = (ball.vx / speed) * MAX_SPEED;
-      ball.vy = (ball.vy / speed) * MAX_SPEED;
-    }
-    ball.x += ball.vx * h;
-    ball.y += ball.vy * h;
+    for (const b of world.balls) integrateBall(world, b, h, now);
 
-    for (const seg of WALLS) hitSegment(ball, seg, seg[4], world, now);
-
-    for (let b = 0; b < BUMPERS.length; b++) {
-      // A shallow copy carries the index: never mutate the exported BUMPERS
-      // array (physics runs 480 Hz and must not scribble on table geometry).
-      const bumper = { ...BUMPERS[b], index: b };
-      hitCircle(ball, bumper, `bumper${b}`, 0.88, BUMPER_KICK, world, now, 'bumper');
-    }
-    for (let p = 0; p < POSTS.length; p++) {
-      hitCircle(ball, POSTS[p], `post${p}`, 0.74, 0, world, now, null);
-    }
-    for (let t = 0; t < TARGETS.length; t++) {
-      const target = TARGETS[t];
-      if (target.down) continue;
-      if (hitTarget(ball, target) && fire(world, `target${t}`, now)) {
-        world.events.push({ type: 'target', x: target.x, y: target.y, index: t });
+    const ball = world.ball;
+    if (world.mode === 'play' && world.rampCd <= 0) {
+      // Left thermal vent: a ball in the lower channel is caught and ridden up.
+      if (inZone(ball, RAMP.zone)) {
+        if ((world.ventRides || 0) >= VENT_RIDE_LIMIT) {
+          // Declined: already carried this ball on this passage.
+          world.rampCd = RAMP.cooldown;
+          ball.vx += VENT_PUSH_X;
+          ball.vy += VENT_PUSH_Y;
+          world.events.push({ type: 'ventDeny', x: ball.x, y: ball.y });
+        } else {
+          world.ventRides = (world.ventRides || 0) + 1;
+          world.mode = 'ride';
+          world.ride = { s: 0, ramp: 'left' };
+          world.rampCd = RAMP.cooldown;
+          world.events.push({ type: 'rampEntry', x: ball.x, y: ball.y });
+          return;
+        }
       }
-    }
-    for (const f of FLIPPERS) hitFlipper(ball, f, world, now);
-
-    // The Abyssal Guardian Post: while it is up (world.guardianUntil > now),
-    // it blocks the center drain between the flippers.
-    if (world.guardianUntil > now) {
-      hitCircle(ball, GUARDIAN_POST, 'guardian', 0.85, 240, world, now, 'guardian');
-    }
-
-    // The vent: a ball in the lower channel is caught and ridden up.
-    if (
-      world.mode === 'play' &&
-      world.rampCd <= 0 &&
-      ball.x >= RAMP.zone.x0 && ball.x <= RAMP.zone.x1 &&
-      ball.y >= RAMP.zone.y0 && ball.y <= RAMP.zone.y1
-    ) {
-      if ((world.ventRides || 0) >= VENT_RIDE_LIMIT) {
-        // Declined: the vent has already carried this ball on this passage.
-        // Shove it back into the table instead of recycling it. The cooldown
-        // is re-armed too, so this runs once and not on every sub-step.
-        world.rampCd = RAMP.cooldown;
-        ball.vx += VENT_PUSH_X;
-        ball.vy += VENT_PUSH_Y;
-        world.events.push({ type: 'ventDeny', x: ball.x, y: ball.y });
-      } else {
-        world.ventRides = (world.ventRides || 0) + 1;
-        world.mode = 'ride';
-        world.ride = { s: 0 };
-        world.rampCd = RAMP.cooldown;
-        world.events.push({ type: 'rampEntry', x: ball.x, y: ball.y });
-        return;
+      // Right trench ramp: the mirror ride on the right flank.
+      if (inZone(ball, RIGHT_RAMP.zone)) {
+        if ((world.ventRides || 0) >= VENT_RIDE_LIMIT) {
+          world.rampCd = RIGHT_RAMP.cooldown;
+          ball.vx -= VENT_PUSH_X;
+          ball.vy += VENT_PUSH_Y;
+          world.events.push({ type: 'trenchDeny', x: ball.x, y: ball.y });
+        } else {
+          world.ventRides = (world.ventRides || 0) + 1;
+          world.mode = 'ride';
+          world.ride = { s: 0, ramp: 'right' };
+          world.rampCd = RIGHT_RAMP.cooldown;
+          world.events.push({ type: 'rightRampEntry', x: ball.x, y: ball.y });
+          return;
+        }
       }
     }
   }
 
-  // Reaching the lower table (the flipper mouth) is real progress: the vent
-  // may carry the ball again on the next passage down the left channel.
-  if (world.mode === 'play' && ball.y > VENT_REARM_Y
-      && ball.x > 215 && ball.x < 553) {
+  // Reaching the lower table (the flipper mouth) is real progress: the ramps
+  // may carry the ball again on the next passage down a side channel.
+  if (world.mode === 'play' && world.ball.y > VENT_REARM_Y
+      && world.ball.x > 215 && world.ball.x < 553) {
     world.ventRides = 0;
   }
 
-  // Anything that leaves the table is a drain; the lane takes the ball back.
-  if (
-    ball.y > H + 40 || ball.x < -40 || ball.x > W + 40 ||
-    !Number.isFinite(ball.x) || !Number.isFinite(ball.y)
-  ) {
-    ball.x = LANE.spawnX;
-    ball.y = LANE.spawnY;
-    ball.vx = 0;
-    ball.vy = 0;
-    world.mode = 'lane';
-    world.ride = null;
-    world.stuckFor = 0;
-    world.events.push({ type: 'drain', x: W / 2, y: H - 30 });
+  // Anything that leaves the table drains. A multiball extra just vanishes;
+  // only the last ball left costs a real ball and returns to the cradle.
+  for (let i = world.balls.length - 1; i >= 0; i--) {
+    const b = world.balls[i];
+    if (b.y > H + 40 || b.x < -40 || b.x > W + 40 ||
+        !Number.isFinite(b.x) || !Number.isFinite(b.y)) {
+      if (world.balls.length > 1) {
+        world.balls.splice(i, 1);
+        world.events.push({ type: 'multiballDrain', x: b.x, y: b.y });
+      } else {
+        b.x = LANE.spawnX;
+        b.y = LANE.spawnY;
+        b.vx = 0;
+        b.vy = 0;
+        world.mode = 'lane';
+        world.ride = null;
+        world.stuckFor = 0;
+        world.events.push({ type: 'drain', x: W / 2, y: H - 30 });
+      }
+    }
   }
+  world.ball = world.balls[0];
 
   // Safety net (E355): a ball that stops dead while in play — wedged into a
   // corner of the geometry, or resting on the plunger lane floor where no
@@ -439,6 +497,7 @@ export function step(world, dt, held) {
   // forever. Resting contacts are legitimate for a moment (SETTLE kills the
   // approach velocity), so the threshold is 2.5 s of near-zero speed.
   if (world.mode === 'play') {
+    const ball = world.ball;
     // A soft plunge (or an unlucky bounce off the dome) can leave the ball
     // back in the shooter lane. Real tables have a one-way gate there, so the
     // ball goes to the cradle for another try instead of being lost: 0.6 s of
