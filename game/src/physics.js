@@ -7,7 +7,7 @@
 
 import {
   W, H, BALL_R, GRAVITY, MAX_SPEED, PLUNGE_SPEED,
-  WALLS, BUMPERS, POSTS, TARGETS, FLIPPERS, RAMP, LANE,
+  WALLS, BUMPERS, POSTS, TARGETS, FLIPPERS, RAMP, LANE, GUARDIAN_POST,
 } from './table.js';
 
 // Restitution by wall kind: the outer rail eats the ball's speed, the
@@ -304,7 +304,10 @@ export function step(world, dt, held) {
       // only. Re-arming on every relaunch made the save infinite — a player
       // who never touched the flippers could drain forever and never lose a
       // ball (probe: 120 s, 0 balls lost).
-      if (!world.saveUsed) world.saveUntil = now + 8;
+      if (!world.saveUsed) {
+        world.saveUntil = now + 8;
+        world.guardianUntil = now + 8; // the guardian post guards the drain during the save window
+      }
       world.events.push({ type: 'launch', x: ball.x, y: ball.y });
     }
     return;
@@ -321,11 +324,20 @@ export function step(world, dt, held) {
   // meter; a full meter tilts the machine (dead flippers until the drain,
   // no scoring — rules live in main.js).
   if (held.nudge && !world.tilted) {
-    ball.vx += held.nudge * NUDGE_KICK;
-    ball.vy -= NUDGE_LIFT;
+    if (held.nudge === 2) {
+      // Central nudge (Shift+↑/↓): a pure vertical lift with a small steer
+      // to break the dead-center symmetry, saving a ball heading down the
+      // middle between the flippers.
+      ball.vy -= NUDGE_LIFT * 1.8;
+      ball.vx += (ball.x < 384 ? -90 : 90);
+      world.shakeDir = ball.x < 384 ? -1 : 1;
+    } else {
+      ball.vx += held.nudge * NUDGE_KICK;
+      ball.vy -= NUDGE_LIFT;
+      world.shakeDir = held.nudge;
+    }
     world.tiltCharge = Math.min(1, world.tiltCharge + TILT_COST);
     world.shake = 1;
-    world.shakeDir = held.nudge;
     world.events.push({ type: 'nudge', x: ball.x, y: ball.y, dir: held.nudge });
     if (world.tiltCharge >= 1) {
       world.tilted = true;
@@ -350,8 +362,9 @@ export function step(world, dt, held) {
     for (const seg of WALLS) hitSegment(ball, seg, seg[4], world, now);
 
     for (let b = 0; b < BUMPERS.length; b++) {
-      const bumper = BUMPERS[b];
-      bumper.index = b;
+      // A shallow copy carries the index: never mutate the exported BUMPERS
+      // array (physics runs 480 Hz and must not scribble on table geometry).
+      const bumper = { ...BUMPERS[b], index: b };
       hitCircle(ball, bumper, `bumper${b}`, 0.88, BUMPER_KICK, world, now, 'bumper');
     }
     for (let p = 0; p < POSTS.length; p++) {
@@ -365,6 +378,12 @@ export function step(world, dt, held) {
       }
     }
     for (const f of FLIPPERS) hitFlipper(ball, f, world, now);
+
+    // The Abyssal Guardian Post: while it is up (world.guardianUntil > now),
+    // it blocks the center drain between the flippers.
+    if (world.guardianUntil > now) {
+      hitCircle(ball, GUARDIAN_POST, 'guardian', 0.85, 240, world, now, 'guardian');
+    }
 
     // The vent: a ball in the lower channel is caught and ridden up.
     if (

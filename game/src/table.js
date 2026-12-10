@@ -47,6 +47,11 @@ export const WALLS = [
   [285, 845, 215, 855, 'sling'],
   [553, 745, 483, 845, 'sling'],
   [483, 845, 553, 855, 'sling'],
+  // Inlane guides: funnel a ball dropping beside a slingshot toward the base
+  // of its flipper, closing the dead 40px gap between the sling wall and the
+  // flipper pivot where a ball could fall straight past the flipper.
+  [215, 855, 250, 868, 'outer'],
+  [553, 855, 518, 868, 'outer'],
 ];
 
 // --- the scoring objects --------------------------------------------------
@@ -82,3 +87,8 @@ export const RAMP = {
 };
 
 export const LANE = { x0: 706, y0: 860, spawnX: 720, spawnY: 927 };
+
+// The Abyssal Guardian Post: a retractable luminous peg between the two
+// flippers that blocks straight-down-the-middle drains while it is up
+// (world.guardianUntil > world.t).
+export const GUARDIAN_POST = { x: 384, y: 892, r: 14 };

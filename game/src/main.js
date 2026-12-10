@@ -43,6 +43,7 @@ function freshWorld() {
     ventRides: 0, // vent rides taken on this passage of the lower table
     saveUntil: -999,
     saveUsed: false,  // the ball save is spent after it fires; rearmed per ball
+    guardianUntil: -999, // the Abyssal Guardian Post is up while world.t < this
     stuckFor: 0,  // seconds the ball has been at rest while in play (physics)
     tiltCharge: 0, // nudge meter: 3 fast nudges fill it and tilt the machine
     tilted: false, // dead flippers + no scoring until this ball drains

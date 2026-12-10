@@ -62,6 +62,14 @@ export function bindInput(canvas) {
       case 'KeyD':
         if (e.shiftKey) { queue.nudge = 1; e.preventDefault(); break; }
         flip('right', true); e.preventDefault(); break;
+      case 'ArrowUp':
+      case 'ArrowDown':
+      case 'KeyW':
+      case 'KeyS':
+        // Shift + up/down (or W/S) = central nudge: a straight-up shove that
+        // saves a ball heading straight down the middle between the flippers.
+        if (e.shiftKey) { queue.nudge = 2; e.preventDefault(); }
+        break;
       case 'Space':
         // Hold to charge the plunger; the keyup below releases it.
         kb.plunge = true; queue.start = true; e.preventDefault(); break;
@@ -96,24 +104,34 @@ export function bindInput(canvas) {
     return 'mid';
   };
 
+  // The mouse zone where the press STARTED: releasing later must clear that
+  // same flipper, never the zone under the cursor at release time (otherwise
+  // a drag out of a third leaves the flipper stuck until the next click).
+  let activeZone = null;
+
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture?.(e.pointerId);
     const z = zone(e);
+    activeZone = z;
     if (z === 'mid') { queue.start = true; ms.plunge = true; }
     else ms[z] = true;
     e.preventDefault();
   });
 
   const release = (e) => {
-    const z = zone(e);
+    const z = activeZone;
+    activeZone = null;
     if (z === 'mid') {
       if (ms.plunge) queue.release = true;
       ms.plunge = false;
-    } else ms[z] = false;
+    } else if (z) {
+      ms[z] = false;
+    }
   };
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', () => {
     ms.left = false; ms.right = false; ms.plunge = false;
+    activeZone = null;
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 }
