@@ -588,6 +588,30 @@ function runShot() {
     return;
   }
 
+  if (SHOT === 'multiball') {
+    // The cover shot: run the real game under the autopilot until the Pearl
+    // Multiball is live (three pearls on the table, the Kraken in frenzy),
+    // then freeze on that frame. A generous budget guarantees it for seed 1.
+    let steps = 0;
+    let frozen = null;
+    while (steps < 150 * 60) {
+      update(SHOT_DT, autopilotHeld());
+      steps++;
+      if (game.state !== 'play') {
+        newGame();
+        continue;
+      }
+      if (game.multiball && world.balls.length >= 3) {
+        frozen = snapshotFrame();
+        break;
+      }
+    }
+    if (frozen) restoreFrame(frozen);
+    console.log(`ABYSS_SHOT multiball steps=${steps} score=${game.score} balls=${world.balls.length} multiball=${game.multiball}`);
+    draw(ctx, world, game);
+    return;
+  }
+
   // 'play': stop on a frame worth photographing — points on the board and
   // the ball still up among the bumpers/droptargets. The first qualifying
   // frame is the fallback if the budget runs out before that.

@@ -1,5 +1,6 @@
 [
-  { "name": "1-play.jpg", "query": "?shot=play&seed=1" },
-  { "name": "2-end.jpg", "query": "?shot=end&seed=1" },
-  { "name": "3-start.jpg", "query": "?shot=start&seed=1" }
+  { "name": "1-play.jpg", "query": "?shot=multiball&seed=1" },
+  { "name": "2-combo.jpg", "query": "?shot=play&seed=1" },
+  { "name": "3-start.jpg", "query": "?shot=start&seed=1" },
+  { "name": "4-end.jpg", "query": "?shot=end&seed=1" }
 ]

@@ -5,7 +5,8 @@
 // physics state, `game` is the rules state main.js owns.
 
 import {
-  W, H, WALLS, BUMPERS, POSTS, TARGETS, FLIPPERS, RAMP, LANE,
+  W, H, WALLS, BUMPERS, POSTS, TARGETS, FLIPPERS, RAMP, RIGHT_RAMP, LANE,
+  GUARDIAN_POST, KRAKEN_CORE, SPINNER, SKILL_TARGET,
 } from './table.js';
 
 const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
@@ -273,34 +274,226 @@ function drawFlippers(ctx, game) {
   }
 }
 
-function drawBall(ctx, world) {
-  const b = world.ball;
-  const sp = Math.hypot(b.vx, b.vy);
-  if (sp > 120) {
-    for (let k = 3; k >= 1; k--) {
-      const off = k * 0.011;
-      ctx.fillStyle = `rgba(160,232,255,${0.1 / k})`;
-      ctx.beginPath();
-      ctx.arc(b.x - b.vx * off, b.y - b.vy * off, b.r * (1 - k * 0.12), 0, Math.PI * 2);
-      ctx.fill();
+// Every ball in play, with a luminous trail; multiball extras get a golden /
+// magenta halo so the Pearl Multiball reads instantly in a screenshot.
+function drawBalls(ctx, world) {
+  world.balls.forEach((b, i) => {
+    const extra = i > 0;
+    const sp = Math.hypot(b.vx, b.vy);
+    if (sp > 120) {
+      for (let k = 3; k >= 1; k--) {
+        const off = k * 0.011;
+        ctx.fillStyle = extra
+          ? `rgba(255,209,102,${0.14 / k})`
+          : `rgba(160,232,255,${0.1 / k})`;
+        ctx.beginPath();
+        ctx.arc(b.x - b.vx * off, b.y - b.vy * off, b.r * (1 - k * 0.12), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-  }
+    ctx.save();
+    ctx.shadowColor = extra ? '#ff6ad5' : '#bfefff';
+    ctx.shadowBlur = extra ? 22 : 18;
+    const g = ctx.createRadialGradient(b.x - 4, b.y - 5, 2, b.x, b.y, b.r);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.5, extra ? '#ffd9ee' : '#cfeeff');
+    g.addColorStop(1, extra ? '#ff6ad5' : '#5fb8e6');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.beginPath();
+    ctx.arc(b.x - 4, b.y - 5, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+}
+
+// Floor decals: concentric sonar rings around the Kraken Core plus short
+// high-contrast labels naming each shot, so the table never reads as an empty
+// black box in a small thumbnail.
+function drawTableArt(ctx, t) {
   ctx.save();
-  ctx.shadowColor = '#bfefff';
-  ctx.shadowBlur = 18;
-  const g = ctx.createRadialGradient(b.x - 4, b.y - 5, 2, b.x, b.y, b.r);
-  g.addColorStop(0, '#ffffff');
-  g.addColorStop(0.5, '#cfeeff');
-  g.addColorStop(1, '#5fb8e6');
+  for (let r = 66; r <= 224; r += 53) {
+    const a = 0.05 + 0.05 * Math.sin(t * 1.3 + r);
+    ctx.strokeStyle = `rgba(89,242,255,${a})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(KRAKEN_CORE.x, KRAKEN_CORE.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.font = `700 12px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const inserts = [
+    { x: 150, y: 512, text: 'VENT', c: 'rgba(255,180,94,0.65)' },
+    { x: 645, y: 512, text: 'TRENCH', c: 'rgba(67,230,196,0.65)' },
+    { x: 384, y: 700, text: 'KRAKEN', c: 'rgba(255,106,213,0.6)' },
+    { x: 384, y: 428, text: 'BANK', c: 'rgba(255,209,102,0.6)' },
+  ];
+  for (const ins of inserts) {
+    ctx.fillStyle = ins.c;
+    ctx.fillText(ins.text, ins.x, ins.y);
+  }
+  ctx.restore();
+}
+
+// The Kraken Core: a living centrepiece whose rings and colour track the
+// charge — dormant → awake → frenzy (Pearl Multiball).
+function drawKrakenCore(ctx, game, t) {
+  const charge = game.krakenCharge || 0;
+  const frenzy = game.multiball;
+  const c = frenzy ? '#ff6ad5' : (charge >= 2 ? '#ffd166' : '#59f2ff');
+  const pulse = 1 + 0.06 * Math.sin(t * 5);
+  ctx.save();
+  const g = ctx.createRadialGradient(KRAKEN_CORE.x, KRAKEN_CORE.y, 4, KRAKEN_CORE.x, KRAKEN_CORE.y, KRAKEN_CORE.r * 2.2);
+  g.addColorStop(0, frenzy ? 'rgba(255,106,213,0.9)' : 'rgba(89,242,255,0.7)');
+  g.addColorStop(1, 'rgba(2,13,24,0)');
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+  ctx.arc(KRAKEN_CORE.x, KRAKEN_CORE.y, KRAKEN_CORE.r * 2.2, 0, Math.PI * 2);
   ctx.fill();
-  ctx.restore();
-  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+
+  const eye = KRAKEN_CORE.r * pulse;
+  const eg = ctx.createRadialGradient(KRAKEN_CORE.x - 8, KRAKEN_CORE.y - 10, 2, KRAKEN_CORE.x, KRAKEN_CORE.y, eye);
+  eg.addColorStop(0, '#ffffff');
+  eg.addColorStop(0.4, c);
+  eg.addColorStop(1, '#062031');
+  ctx.shadowColor = c;
+  ctx.shadowBlur = 24 + 14 * charge;
+  ctx.fillStyle = eg;
   ctx.beginPath();
-  ctx.arc(b.x - 4, b.y - 5, 3.4, 0, Math.PI * 2);
+  ctx.arc(KRAKEN_CORE.x, KRAKEN_CORE.y, eye, 0, Math.PI * 2);
   ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // charge ring: a circular progress bar
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(KRAKEN_CORE.x, KRAKEN_CORE.y, KRAKEN_CORE.r + 8, 0, Math.PI * 2);
+  ctx.stroke();
+  const frac = Math.min(1, charge / 3);
+  ctx.strokeStyle = c;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(KRAKEN_CORE.x, KRAKEN_CORE.y, KRAKEN_CORE.r + 8, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+  ctx.stroke();
+
+  // tentacles: short radial strokes
+  ctx.strokeStyle = c;
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + t * 0.4;
+    const r0 = KRAKEN_CORE.r + 12;
+    const r1 = KRAKEN_CORE.r + 22 + 4 * Math.sin(t * 3 + i);
+    ctx.beginPath();
+    ctx.moveTo(KRAKEN_CORE.x + Math.cos(a) * r0, KRAKEN_CORE.y + Math.sin(a) * r0);
+    ctx.lineTo(KRAKEN_CORE.x + Math.cos(a) * r1, KRAKEN_CORE.y + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// The Abyssal Turbine: blades that spin faster as a ball rips through.
+function drawSpinner(ctx, world, t) {
+  const sp = world.spinnerVel || 0;
+  const ang = t * (2 + sp * 3);
+  ctx.save();
+  ctx.translate(SPINNER.x, SPINNER.y);
+  ctx.rotate(ang);
+  ctx.strokeStyle = '#7fe9ff';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.shadowColor = '#7fe9ff';
+  ctx.shadowBlur = 10;
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(SPINNER.r - 4, 0);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.fillStyle = '#aef2ff';
+  ctx.beginPath();
+  ctx.arc(SPINNER.x, SPINNER.y, 5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// The Abyssal Guardian Post: a luminous orb between the flippers while it is up.
+function drawGuardianPost(ctx, world) {
+  if (world.guardianUntil <= world.t) return;
+  const p = GUARDIAN_POST;
+  ctx.save();
+  ctx.shadowColor = '#ffd166';
+  ctx.shadowBlur = 22;
+  const g = ctx.createRadialGradient(p.x - 3, p.y - 4, 1, p.x, p.y, p.r);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.5, '#ffd166');
+  g.addColorStop(1, '#c98a2a');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// The Skill Shot target at the shooter-lane exit.
+function drawSkillTarget(ctx, game) {
+  const s = SKILL_TARGET;
+  ctx.save();
+  ctx.shadowColor = '#7dffb0';
+  ctx.shadowBlur = game.multiball ? 16 : 8;
+  ctx.fillStyle = game.multiball ? '#c8ffe0' : '#7dffb0';
+  ctx.beginPath();
+  ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = 'rgba(30,90,60,0.9)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// The trench current ramp: the right-flank mirror of the thermal vent, in emerald.
+function drawRightRamp(ctx, t) {
+  const z = RIGHT_RAMP.zone;
+  ctx.save();
+  ctx.setLineDash([8, 8]);
+  ctx.lineDashOffset = -t * 24;
+  ctx.strokeStyle = 'rgba(67,230,196,0.28)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(z.x0, z.y0, z.x1 - z.x0, z.y1 - z.y0);
+  ctx.setLineDash([]);
+
+  ctx.beginPath();
+  ctx.moveTo(RIGHT_RAMP.path[0][0], RIGHT_RAMP.path[0][1]);
+  for (let i = 1; i < RIGHT_RAMP.path.length; i++) ctx.lineTo(RIGHT_RAMP.path[i][0], RIGHT_RAMP.path[i][1]);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = '#43e6c4';
+  ctx.shadowBlur = 16;
+  ctx.strokeStyle = 'rgba(67,230,196,0.32)';
+  ctx.lineWidth = 10;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#b7ffe9';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.setLineDash([14, 28]);
+  ctx.lineDashOffset = -t * 90;
+  ctx.strokeStyle = 'rgba(200,255,240,0.8)';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
 }
 
 // A pulsing arrow over the plunger lane while the ball waits for its launch.
@@ -449,73 +642,90 @@ function drawPopups(ctx, game) {
 
 function drawStart(ctx, game, t) {
   ctx.save();
-  ctx.fillStyle = 'rgba(1,6,13,0.74)';
-  ctx.fillRect(0, 0, W, H);
+  // A compact translucent card: the table stays glowing around the edges.
+  ctx.fillStyle = 'rgba(1,6,13,0.82)';
+  ctx.strokeStyle = 'rgba(89,242,255,0.6)';
+  ctx.lineWidth = 2;
+  ctx.shadowColor = '#59f2ff';
+  ctx.shadowBlur = 18;
+  ctx.beginPath();
+  ctx.roundRect(74, 300, 620, 440, 18);
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
   ctx.shadowColor = '#59f2ff';
   ctx.shadowBlur = 28;
   ctx.fillStyle = '#dffaff';
-  ctx.font = `700 62px ${FONT}`;
+  ctx.font = `700 56px ${FONT}`;
   try { ctx.letterSpacing = '4px'; } catch (err) { /* older engines */ }
-  ctx.fillText('ABYSS GLOW', 384, 380);
+  ctx.fillText('ABYSS GLOW', 384, 372);
   try { ctx.letterSpacing = '0px'; } catch (err) { /* older engines */ }
   ctx.shadowBlur = 0;
 
   ctx.fillStyle = '#8fd8ff';
-  ctx.font = `400 20px ${FONT}`;
-  ctx.fillText('deep-sea pinball · vent · bank · plunge', 384, 434);
+  ctx.font = `400 18px ${FONT}`;
+  ctx.fillText('deep-sea pinball · two ramps · kraken · multiball', 384, 420);
 
   if (Math.sin(t * 4) > -0.55) {
     ctx.fillStyle = '#ffd166';
     ctx.font = `700 24px ${FONT}`;
-    ctx.fillText('PRESS SPACE TO DIVE', 384, 540);
+    ctx.fillText('PRESS SPACE TO DIVE', 384, 520);
   }
 
-  ctx.fillStyle = 'rgba(210,240,255,0.85)';
-  ctx.font = `400 16px ${FONT}`;
-  ctx.fillText('A / ←  left flipper      D / →  right flipper      hold Space: charge, release: plunge', 384, 612);
-  ctx.fillText('Enter instant full plunge · Shift + ←/→  nudge — three fast nudges and you TILT', 384, 646);
-  ctx.fillText('Drop all three vent targets to bank: bonus score and × up to ×5', 384, 680);
-  ctx.fillText('The thermal vent catches a ball on the left and rides it into the bumpers', 384, 714);
+  ctx.fillStyle = 'rgba(210,240,255,0.9)';
+  ctx.font = `400 15px ${FONT}`;
+  ctx.fillText('A / ←  left · D / →  right · hold Space to charge, release to plunge', 384, 580);
+  ctx.fillText('Shift + ←/→/↑/↓  nudge · drop the vent bank to bank · hit the Kraken ×3 for multiball', 384, 612);
+  ctx.fillText('Ride the thermal vent and the trench ramp · chain shots for combos', 384, 644);
   ctx.restore();
 }
 
 function drawOver(ctx, game, t) {
   ctx.save();
-  ctx.fillStyle = 'rgba(1,6,13,0.8)';
-  ctx.fillRect(0, 0, W, H);
+  // A compact translucent card, leaving the table visible behind it.
+  ctx.fillStyle = 'rgba(1,6,13,0.82)';
+  ctx.strokeStyle = 'rgba(255,106,213,0.6)';
+  ctx.lineWidth = 2;
+  ctx.shadowColor = '#ff6ad5';
+  ctx.shadowBlur = 18;
+  ctx.beginPath();
+  ctx.roundRect(74, 300, 620, 400, 18);
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
   ctx.shadowColor = '#ff6ad5';
   ctx.shadowBlur = 26;
   ctx.fillStyle = '#ffd9ee';
-  ctx.font = `700 56px ${FONT}`;
+  ctx.font = `700 52px ${FONT}`;
   try { ctx.letterSpacing = '3px'; } catch (err) { /* older engines */ }
-  ctx.fillText('GAME OVER', 384, 400);
+  ctx.fillText('GAME OVER', 384, 372);
   try { ctx.letterSpacing = '0px'; } catch (err) { /* older engines */ }
   ctx.shadowBlur = 0;
 
   ctx.fillStyle = '#8fd8ff';
   ctx.font = `700 16px ${FONT}`;
-  ctx.fillText('FINAL SCORE', 384, 468);
+  ctx.fillText('FINAL SCORE', 384, 430);
   ctx.fillStyle = '#ffd166';
   ctx.font = `700 52px ${FONT}`;
   ctx.shadowColor = '#ffd166';
   ctx.shadowBlur = 18;
-  ctx.fillText(game.score.toLocaleString('en-US'), 384, 520);
+  ctx.fillText(game.score.toLocaleString('en-US'), 384, 486);
   ctx.shadowBlur = 0;
 
-  ctx.fillStyle = 'rgba(210,240,255,0.85)';
+  ctx.fillStyle = 'rgba(210,240,255,0.9)';
   ctx.font = `400 17px ${FONT}`;
-  ctx.fillText(`reached ×${game.mult} · banked ${game.banked} vent${game.banked === 1 ? '' : 's'}`, 384, 572);
+  ctx.fillText(`reached ×${game.mult} · banked ${game.banked} vent${game.banked === 1 ? '' : 's'} · pearl multiball jackpots`, 384, 540);
 
   if (Math.sin(t * 4) > -0.55) {
     ctx.fillStyle = '#ffd166';
     ctx.font = `700 20px ${FONT}`;
-    ctx.fillText('PRESS SPACE TO DIVE AGAIN', 384, 636);
+    ctx.fillText('PRESS SPACE TO DIVE AGAIN', 384, 610);
   }
   ctx.restore();
 }
@@ -608,13 +818,19 @@ export function draw(ctx, world, game) {
     );
   }
   drawBackground(ctx, t);
+  drawTableArt(ctx, t);
   drawVent(ctx, t);
+  drawRightRamp(ctx, t);
   drawWalls(ctx, game);
   drawPosts(ctx);
   drawBumpers(ctx, game);
   drawTargets(ctx, game);
+  drawSkillTarget(ctx, game);
+  drawKrakenCore(ctx, game, t);
+  drawSpinner(ctx, world, t);
+  drawGuardianPost(ctx, world);
   drawFlippers(ctx, game);
-  drawBall(ctx, world);
+  drawBalls(ctx, world);
   drawPlungeHint(ctx, world, t);
   drawPlungeCharge(ctx, world, game);
   drawHUD(ctx, world, game);
