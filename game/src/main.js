@@ -475,7 +475,7 @@ function runShot() {
 
 // ---- boot ------------------------------------------------------------------
 
-// Test hook (game/test/*.mjs): probes read the live state directly instead of
+// Test hook (test/*.mjs): probes read the live state directly instead of
 // inferring it from the painted frame.
 globalThis.__abyss = { world: () => world, game: () => game };
 

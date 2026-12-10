@@ -35,7 +35,7 @@ globalThis.window = {
 globalThis.document = { getElementById: () => canvas };
 globalThis.requestAnimationFrame = (cb) => { rafCb = cb; };
 
-await import(new URL('../src/main.js', import.meta.url).href);
+await import(new URL('../game/src/main.js', import.meta.url).href);
 
 const fire = (type, code) => (listeners[type] || []).forEach((fn) => fn({ code, repeat: false, preventDefault() {} }));
 

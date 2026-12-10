@@ -104,7 +104,7 @@ globalThis.window = {
 globalThis.document = { getElementById: () => canvas };
 globalThis.requestAnimationFrame = (cb) => { rafCb = cb; };
 
-await import(new URL('../src/main.js', import.meta.url).href);
+await import(new URL('../game/src/main.js', import.meta.url).href);
 
 const W = () => globalThis.__abyss.world();
 const G = () => globalThis.__abyss.game();

@@ -5,7 +5,7 @@
 //   C) un saque flojo vuelve al carril SIN costar una bola (relane)
 //   D) un balón que nadie toca sigue saliendo solo y a potencia completa
 // Uso: node game/test/plunge-probe.mjs
-import { PLUNGE_SPEED } from '../src/table.js';
+import { PLUNGE_SPEED } from '../game/src/table.js';
 
 const recorded = [];
 
@@ -41,7 +41,7 @@ globalThis.window = {
 globalThis.document = { getElementById: () => canvas };
 globalThis.requestAnimationFrame = (cb) => { rafCb = cb; };
 
-await import(new URL('../src/main.js', import.meta.url).href);
+await import(new URL('../game/src/main.js', import.meta.url).href);
 
 const W = () => globalThis.__abyss.world();
 const G = () => globalThis.__abyss.game();

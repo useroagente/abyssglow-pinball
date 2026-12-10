@@ -30,6 +30,6 @@ globalThis.requestAnimationFrame = () => {};
 
 const origLog = console.log;
 console.log = (...a) => origLog('LOG:', ...a);
-await import(new URL('../src/main.js', import.meta.url).href);
+await import(new URL('../game/src/main.js', import.meta.url).href);
 console.log = origLog;
 console.log('SHOT:', shot, '| draw_frames_texts:', recorded.length, '| distinct:', [...new Set(recorded)].length);

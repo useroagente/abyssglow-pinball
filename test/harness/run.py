@@ -19,11 +19,11 @@ Playwright del venv no tiene su Chromium descargado, se reutiliza el que ya
 hay en ~/.cache/ms-playwright (se anuncia en el informe).
 
 Uso:
-    ~/.hermes/cache/scratch/venv-uitest/bin/python game/test/harness/run.py
-    ~/.hermes/cache/scratch/venv-uitest/bin/python game/test/harness/run.py --headed
-    ~/.hermes/cache/scratch/venv-uitest/bin/python game/test/harness/run.py --play-seconds 90
+    ~/.hermes/cache/scratch/venv-uitest/bin/python test/harness/run.py
+    ~/.hermes/cache/scratch/venv-uitest/bin/python test/harness/run.py --headed
+    ~/.hermes/cache/scratch/venv-uitest/bin/python test/harness/run.py --play-seconds 90
 
-Salidas (en game/test/harness/):
+Salidas (en test/harness/):
     01-inicio.jpg  02-lanzamiento.jpg  03-juego.jpg  04-drenaje.jpg  report.json
 
 Sale con 0 si: 4 capturas, 0 errores de consola, 0 peticiones >= 400 y se
@@ -42,8 +42,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-HERE = Path(__file__).resolve().parent          # game/test/harness
-REPO = HERE.parents[2]                          # raíz del repo
+HERE = Path(__file__).resolve().parent          # test/harness
+REPO = HERE.parents[1]                          # raíz del repo
 PORT_RANGE = (8300, 8399)
 
 # Contador de frames reales: se instala antes de que cargue main.js.
@@ -58,7 +58,7 @@ window.__harnessEvents = {};
 """
 
 # La cola de eventos de physics se vacía cada frame, así que se envuelve con
-# un Proxy para llevar la cuenta (mismo truco que game/test/vent-probe.mjs).
+# un Proxy para llevar la cuenta (mismo truco que test/vent-probe.mjs).
 ARM_JS = """
 () => {
   const w = window.__abyss.world();
@@ -230,7 +230,7 @@ def main() -> int:
             path = OUT / name
             page.screenshot(path=str(path), type="jpeg", quality=88)
             report["screenshots"].append(
-                {"file": f"game/test/harness/{name}", "when": when, "sim_seconds": round(sim_t, 2)})
+                {"file": f"test/harness/{name}", "when": when, "sim_seconds": round(sim_t, 2)})
             log(f"captura {name} ({when}, t={sim_t:.2f}s)")
 
         def snap() -> dict:
@@ -410,7 +410,7 @@ def main() -> int:
     print(f"capturas              : {[x['file'] for x in report['screenshots']]}")
     print(f"drenaje observado      : {report['drain_seen']}")
     print(f"repertorio de manos    : {'completo' if report['inputs_ok'] else 'INCOMPLETO'}")
-    print(f"informe               : game/test/harness/report.json")
+    print(f"informe               : test/harness/report.json")
     print(f"RESULTADO             : {'OK' if report['ok'] else 'FALLO'}")
     return 0 if report["ok"] else 1
 
