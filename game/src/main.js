@@ -45,7 +45,8 @@ function freshWorld() {
     ventRides: 0, // ramp rides taken on this passage of the lower table
     saveUntil: -999,
     saveUsed: false,  // the ball save is spent after it fires; rearmed per ball
-    guardianUntil: -999, // the Abyssal Guardian Post is up while world.t < this
+    guardianHits: 0,     // hits the guardian has absorbed this cycle (4 = abate)
+    guardianDownUntil: -999, // the guardian is abated while world.t < this
     spinnerVel: 0,  // visual spin of the Abyssal Turbine
     skillUntil: -999, // skill-shot window: first qualifying hit after launch
     skillDone: false,
@@ -375,6 +376,10 @@ function applyEvents() {
         break;
       case 'guardian':
         play('wall');
+        break;
+      case 'guardianDown':
+        popup(e.x, e.y - 30, 'GUARDIAN DOWN!', '#ff8fa8', true);
+        play('tilt');
         break;
       case 'ventDeny':
         // The vent already carried this ball on this passage: physics.js

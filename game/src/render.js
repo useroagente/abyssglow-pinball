@@ -422,11 +422,21 @@ function drawSpinner(ctx, world, t) {
   ctx.fill();
 }
 
-// The Abyssal Guardian Post: a luminous orb between the flippers while it is up.
+// The Abyssal Guardian Post: a luminous orb between the flippers while it is
+// up; when abated it shrinks to a dim stub so the player sees it is saving nothing.
 function drawGuardianPost(ctx, world) {
-  if (world.guardianUntil <= world.t) return;
   const p = GUARDIAN_POST;
+  const down = world.guardianDownUntil > world.t;
   ctx.save();
+  if (down) {
+    ctx.strokeStyle = 'rgba(255,143,168,0.45)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r - 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   ctx.shadowColor = '#ffd166';
   ctx.shadowBlur = 22;
   const g = ctx.createRadialGradient(p.x - 3, p.y - 4, 1, p.x, p.y, p.r);

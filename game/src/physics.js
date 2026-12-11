@@ -305,10 +305,19 @@ function integrateBall(world, ball, h, now) {
   }
   for (const f of FLIPPERS) hitFlipper(ball, f, world, now);
 
-  // The Abyssal Guardian Post: while it is up (world.guardianUntil > now),
-  // it blocks the center drain between the flippers.
-  if (world.guardianUntil > now) {
-    hitCircle(ball, GUARDIAN_POST, 'guardian', 0.85, 240, world, now, 'guardian');
+  // The Abyssal Guardian Post: up unless recently abated. It holds the first
+  // hits (4), then retracts for 5 s — while down it saves nothing.
+  if (world.guardianDownUntil <= now) {
+    const hit = hitCircle(ball, GUARDIAN_POST, 'guardian', 0.85, 240, world, now, null);
+    if (hit && fire(world, 'guardianHit', now)) {
+      world.guardianHits = (world.guardianHits || 0) + 1;
+      world.events.push({ type: 'guardian', x: GUARDIAN_POST.x, y: GUARDIAN_POST.y });
+      if (world.guardianHits >= 4) {
+        world.guardianHits = 0;
+        world.guardianDownUntil = now + 5; // abate for 5 s
+        world.events.push({ type: 'guardianDown', x: GUARDIAN_POST.x, y: GUARDIAN_POST.y });
+      }
+    }
   }
 
   // The Kraken Core: a solid bumper in the centre of the table.
@@ -377,10 +386,10 @@ export function step(world, dt, held) {
       if (!world.saveUsed) {
         world.saveUntil = now + 8;
       }
-      // The Abyssal Guardian Post guards the centre drain for the whole ball,
-      // not just the save window: a straight-down-the-middle drain must be a
-      // rare miss, not the default outcome.
-      world.guardianUntil = now + 1e9;
+      // The Abyssal Guardian Post rises for the new ball: it holds the first
+      // few hits, then abates 5 s and rises again (see integrateBall).
+      world.guardianDownUntil = -999;
+      world.guardianHits = 0;
       world.events.push({ type: 'launch', x: ball.x, y: ball.y });
     }
     return;
