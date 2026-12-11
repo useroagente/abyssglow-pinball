@@ -72,7 +72,7 @@ export const POSTS = [
 export const TARGETS = [
   { x: 432, y: 462, w: 76, h: 16, down: false },
   { x: 517, y: 462, w: 76, h: 16, down: false },
-  { x: 602, y: 462, w: 76, h: 16, down: false },
+  { x: 588, y: 462, w: 48, h: 16, down: false },
 ];
 
 export const FLIPPERS = [
@@ -92,8 +92,15 @@ export const RAMP = {
 // The trench current ramp: the mirror of the thermal vent on the right flank,
 // rising from the right channel up into the bumper field (the second ramp).
 export const RIGHT_RAMP = {
+  // The capture zone keeps its full width (physics unchanged: a ball left of
+  // the guide rail still rides the ramp — narrowing x0 to 628 was measured to
+  // cut ramp rides 7->4 and collapse the audit 238600->63650, flip 9->1). The
+  // drawn square is clipped to the channel instead (render.js drawRightRamp),
+  // so the dashes no longer cross the rail at x=620. The path rides the
+  // channel centre (660) so its glow clears the rail's glow on the left and
+  // the lane wall on the right.
   zone: { x0: 575, x1: 695, y0: 540, y1: 670 },
-  path: [[645, 610], [645, 470], [610, 352], [530, 272], [448, 238]],
+  path: [[660, 610], [660, 470], [610, 352], [530, 272], [448, 238]],
   exitSpeed: 1020,
   cooldown: 1.2,
 };

@@ -486,6 +486,10 @@ function interactiveFrame(now, last) {
   const dt = Math.min(0.05, (now - last) / 1000);
   const nudge = takeNudge(); // drain the queue even when it cannot apply
   if (game.state === 'play') {
+    // Drop a start queued while playing (the plunger press). Left in the
+    // queue it would survive to the first game-over frame, where takeStart()
+    // starts a new game instantly and the GAME OVER screen never shows.
+    takeStart();
     const inLane = world.mode === 'lane';
     const touching = heldPlunge();
     const released = takePlungeRelease();

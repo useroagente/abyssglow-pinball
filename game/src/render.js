@@ -227,7 +227,10 @@ function drawTargets(ctx, game) {
       ctx.roundRect(x, y, tg.w, tg.h, 4);
       ctx.stroke();
       ctx.fillStyle = 'rgba(90,50,6,0.85)';
-      for (let k = 0; k < 3; k++) ctx.fillRect(x + 14 + k * 22, y + tg.h / 2 - 1.5, 12, 3);
+      // Stripes scale with the target width so a narrow one stays inside.
+      const sw = 10;
+      const sgap = Math.max(2, (tg.w - 16 - 3 * sw) / 2);
+      for (let k = 0; k < 3; k++) ctx.fillRect(x + 8 + k * (sw + sgap), y + tg.h / 2 - 1.5, sw, 3);
     } else {
       ctx.save();
       ctx.setLineDash([6, 5]);
@@ -323,6 +326,13 @@ function drawTableArt(ctx, t) {
     ctx.arc(KRAKEN_CORE.x, KRAKEN_CORE.y, r, 0, Math.PI * 2);
     ctx.stroke();
   }
+  ctx.restore();
+}
+
+// Shot labels, painted as a late layer (over the walls, ramps and floor art
+// they name) so the neon strokes no longer cover them.
+function drawLabels(ctx) {
+  ctx.save();
   ctx.font = `700 12px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -490,12 +500,17 @@ function drawSkillTarget(ctx, game) {
 // The trench current ramp: the right-flank mirror of the thermal vent, in emerald.
 function drawRightRamp(ctx, t) {
   const z = RIGHT_RAMP.zone;
+  // The dashed square marks the capture zone, but only where it can be seen:
+  // the zone reaches left of the guide rail (x=620) because the physics keeps
+  // catching a ball that comes down inside it, and drawing the marker across
+  // the rail read as an overflow. Start the marker just right of the rail.
+  const zx0 = Math.max(z.x0, 626);
   ctx.save();
   ctx.setLineDash([8, 8]);
   ctx.lineDashOffset = -t * 24;
   ctx.strokeStyle = 'rgba(67,230,196,0.28)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(z.x0, z.y0, z.x1 - z.x0, z.y1 - z.y0);
+  ctx.strokeRect(zx0, z.y0, z.x1 - zx0, z.y1 - z.y0);
   ctx.setLineDash([]);
 
   ctx.beginPath();
@@ -848,6 +863,7 @@ export function draw(ctx, world, game) {
   drawVent(ctx, t);
   drawRightRamp(ctx, t);
   drawWalls(ctx, game);
+  drawLabels(ctx);
   drawPosts(ctx);
   drawBumpers(ctx, game);
   drawTargets(ctx, game);
