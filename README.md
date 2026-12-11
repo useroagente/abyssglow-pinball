@@ -43,17 +43,23 @@ Then open http://localhost:8080.
 - **Thermal Vent (left ramp):** a ball caught in the lower-left channel rides the hot line up into
   the bumpers for points.
 - **Trench Current (right ramp):** the emerald mirror ramp on the right flank.
-- **Kraken Core:** the living centre of the table. Every hit (and every completed vent bank) charges
-  it; the **third charge unleashes the Pearl Multiball — up to three pearls on the table at once**,
-  with the Guardian Post raised and every ramp paying **Jackpot (5,000 × mult)**.
+- **Kraken Core:** hidden below the table at the start. **Break the three top bumpers** (hit each
+  one once) and the Kraken rises from the depths — then every hit (and every completed vent bank)
+  charges it; the **third charge unleashes the Pearl Multiball — up to three pearls on the table at
+  once**, with every ramp paying **Jackpot (5,000 × mult)**.
 - **Turbine Spinner:** a pass-through spinner at the middle-lane mouth that whirs up as the ball
   rips through it.
 - **Skill Shot:** a clean first hit (a target, a ramp or the skill target) within 3 s of the launch
   pays `+1,500` and extends the ball save.
 - **Combo Chain:** hit ramps, targets, the spinner or the Kraken within 4 s of each other to chain
   `×2, ×3, ×4…` with a growing bonus.
-- **Guardian Post:** a luminous peg between the flippers, up for the whole ball, that blocks
-  straight-down-the-middle drains and deflects the ball back toward a flipper.
+- **Guardian Post:** a luminous peg between the flippers that blocks straight-down-the-middle
+  drains. It holds the first hits, then **abates for 5 seconds on the 4th hit** and rises again —
+  while down it saves nothing.
+- **Shooter lane:** the cradle is sealed at the bottom (a ball that comes back short returns to the
+  cradle, never a lost ball) and a **one-way gate** at the mouth keeps an in-play ball from falling
+  back into the launch zone.
+- **Outlanes:** narrowed, so slipping out the sides costs a clean, rare miss.
 - **VENT BANK:** drop all three targets to bank `2,000 × mult` and grow the multiplier to `×5`.
 - **Ball save:** each ball starts with an 8-second save — one save per ball, never infinite.
 
