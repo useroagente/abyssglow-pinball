@@ -320,8 +320,11 @@ function integrateBall(world, ball, h, now) {
     }
   }
 
-  // The Kraken Core: a solid bumper in the centre of the table.
-  hitCircle(ball, KRAKEN_CORE, 'kraken', 0.85, 420, world, now, 'krakenHit');
+  // The Kraken Core: a solid bumper in the centre of the table, hidden below
+  // until the three top bumpers are cracked and it rises.
+  if (world.krakenEmerged) {
+    hitCircle(ball, KRAKEN_CORE, 'kraken', 0.85, 420, world, now, 'krakenHit');
+  }
 
   // The Abyssal Turbine: a pass-through sensor (no bounce) that reads speed.
   if (Math.hypot(ball.x - SPINNER.x, ball.y - SPINNER.y) < ball.r + SPINNER.r) {

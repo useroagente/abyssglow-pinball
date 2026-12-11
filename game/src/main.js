@@ -7,7 +7,7 @@
 // Screenshot modes:  ?shot=start | play | end  (&seed=N) — a deterministic
 // synchronous simulation that freezes on the frame to capture, no rAF.
 
-import { TARGETS, FLIPPERS, LANE } from './table.js';
+import { TARGETS, FLIPPERS, LANE, BUMPERS } from './table.js';
 import { makeBall, step } from './physics.js';
 import { draw } from './render.js';
 import { sfx } from './audio.js';
@@ -48,6 +48,9 @@ function freshWorld() {
     guardianHits: 0,     // hits the guardian has absorbed this cycle (4 = abate)
     guardianDownUntil: -999, // the guardian is abated while world.t < this
     laneExited: false,   // the ball has reached the main field (past the lane gate)
+    krakenEmerged: false, // the Kraken Core is still hidden below the table
+    krakenRiseAt: -999,   // world.t when the kraken began to rise (animation)
+    bumperBreaks: [0, 0, 0], // hits toward cracking each of the three top bumpers
     spinnerVel: 0,  // visual spin of the Abyssal Turbine
     skillUntil: -999, // skill-shot window: first qualifying hit after launch
     skillDone: false,
@@ -147,9 +150,29 @@ function bonusPts(pts, x, y, text, color, big) {
 // Every Kraken hit (or a completed vent bank) charges the kraken; the third
 // charge unleashes the Pearl Multiball — two extra pearls on the table.
 function chargeKraken() {
-  if (game.multiball) return;
+  if (game.multiball || !world.krakenEmerged) return;
   game.krakenCharge = Math.min(3, game.krakenCharge + 1);
   if (game.krakenCharge >= 3) triggerPearlMultiball();
+}
+
+// Cracking the three top bumpers is what summons the Kraken: each bumper
+// needs three hits, and once all three are cracked the core rises from the
+// depths (not a free switch — you have to work the top of the table).
+function crackBumper(i) {
+  if (world.krakenEmerged) return;
+  world.bumperBreaks[i] = Math.min(1, world.bumperBreaks[i] + 1);
+  if (world.bumperBreaks[i] === 1) {
+    popup(BUMPERS[i].x, BUMPERS[i].y - 30, 'CRACKED!', '#ffd166');
+    play('mult');
+  }
+  if (world.bumperBreaks.every((n) => n >= 1)) summonKraken();
+}
+
+function summonKraken() {
+  world.krakenEmerged = true;
+  world.krakenRiseAt = world.t;
+  popup(384, 520, 'THE KRAKEN RISES!', '#59f2ff', true);
+  play('start');
 }
 
 function triggerPearlMultiball() {
@@ -330,6 +353,7 @@ function applyEvents() {
         game.flash.bumpers[e.index] = 1;
         addScore(100, e.x, e.y - 34);
         play('bumper');
+        crackBumper(e.index);
         break;
       case 'sling':
         game.flash.sling = 1;

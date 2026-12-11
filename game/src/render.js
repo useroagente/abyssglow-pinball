@@ -341,22 +341,38 @@ function drawTableArt(ctx, t) {
 
 // The Kraken Core: a living centrepiece whose rings and colour track the
 // charge — dormant → awake → frenzy (Pearl Multiball).
-function drawKrakenCore(ctx, game, t) {
+function drawKrakenCore(ctx, game, world, t) {
+  if (!world.krakenEmerged) {
+    // Hidden below the table: a faint sealed glyph where the core will rise.
+    ctx.save();
+    ctx.strokeStyle = 'rgba(89,242,255,0.12)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 10]);
+    ctx.beginPath();
+    ctx.arc(KRAKEN_CORE.x, KRAKEN_CORE.y, KRAKEN_CORE.r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+    return;
+  }
   const charge = game.krakenCharge || 0;
   const frenzy = game.multiball;
   const c = frenzy ? '#ff6ad5' : (charge >= 2 ? '#ffd166' : '#59f2ff');
+  const rise = Math.min(1, (t - world.krakenRiseAt) / 1.5); // rises from the depths
+  const kcy = KRAKEN_CORE.y + (1 - rise) * 70;
+  const kcr = KRAKEN_CORE.r * (0.4 + 0.6 * rise);
   const pulse = 1 + 0.06 * Math.sin(t * 5);
   ctx.save();
-  const g = ctx.createRadialGradient(KRAKEN_CORE.x, KRAKEN_CORE.y, 4, KRAKEN_CORE.x, KRAKEN_CORE.y, KRAKEN_CORE.r * 2.2);
+  const g = ctx.createRadialGradient(KRAKEN_CORE.x, kcy, 4, KRAKEN_CORE.x, kcy, kcr * 2.2);
   g.addColorStop(0, frenzy ? 'rgba(255,106,213,0.9)' : 'rgba(89,242,255,0.7)');
   g.addColorStop(1, 'rgba(2,13,24,0)');
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(KRAKEN_CORE.x, KRAKEN_CORE.y, KRAKEN_CORE.r * 2.2, 0, Math.PI * 2);
+  ctx.arc(KRAKEN_CORE.x, kcy, kcr * 2.2, 0, Math.PI * 2);
   ctx.fill();
 
-  const eye = KRAKEN_CORE.r * pulse;
-  const eg = ctx.createRadialGradient(KRAKEN_CORE.x - 8, KRAKEN_CORE.y - 10, 2, KRAKEN_CORE.x, KRAKEN_CORE.y, eye);
+  const eye = kcr * pulse;
+  const eg = ctx.createRadialGradient(KRAKEN_CORE.x - 8, kcy - 10, 2, KRAKEN_CORE.x, kcy, eye);
   eg.addColorStop(0, '#ffffff');
   eg.addColorStop(0.4, c);
   eg.addColorStop(1, '#062031');
@@ -364,7 +380,7 @@ function drawKrakenCore(ctx, game, t) {
   ctx.shadowBlur = 24 + 14 * charge;
   ctx.fillStyle = eg;
   ctx.beginPath();
-  ctx.arc(KRAKEN_CORE.x, KRAKEN_CORE.y, eye, 0, Math.PI * 2);
+  ctx.arc(KRAKEN_CORE.x, kcy, eye, 0, Math.PI * 2);
   ctx.fill();
   ctx.shadowBlur = 0;
 
@@ -372,13 +388,13 @@ function drawKrakenCore(ctx, game, t) {
   ctx.strokeStyle = 'rgba(255,255,255,0.35)';
   ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.arc(KRAKEN_CORE.x, KRAKEN_CORE.y, KRAKEN_CORE.r + 8, 0, Math.PI * 2);
+  ctx.arc(KRAKEN_CORE.x, kcy, kcr + 8, 0, Math.PI * 2);
   ctx.stroke();
   const frac = Math.min(1, charge / 3);
   ctx.strokeStyle = c;
   ctx.lineWidth = 5;
   ctx.beginPath();
-  ctx.arc(KRAKEN_CORE.x, KRAKEN_CORE.y, KRAKEN_CORE.r + 8, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+  ctx.arc(KRAKEN_CORE.x, kcy, kcr + 8, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
   ctx.stroke();
 
   // tentacles: short radial strokes
@@ -386,11 +402,11 @@ function drawKrakenCore(ctx, game, t) {
   ctx.lineWidth = 3;
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + t * 0.4;
-    const r0 = KRAKEN_CORE.r + 12;
-    const r1 = KRAKEN_CORE.r + 22 + 4 * Math.sin(t * 3 + i);
+    const r0 = kcr + 12;
+    const r1 = kcr + 22 + 4 * Math.sin(t * 3 + i);
     ctx.beginPath();
-    ctx.moveTo(KRAKEN_CORE.x + Math.cos(a) * r0, KRAKEN_CORE.y + Math.sin(a) * r0);
-    ctx.lineTo(KRAKEN_CORE.x + Math.cos(a) * r1, KRAKEN_CORE.y + Math.sin(a) * r1);
+    ctx.moveTo(KRAKEN_CORE.x + Math.cos(a) * r0, kcy + Math.sin(a) * r0);
+    ctx.lineTo(KRAKEN_CORE.x + Math.cos(a) * r1, kcy + Math.sin(a) * r1);
     ctx.stroke();
   }
   ctx.restore();
@@ -836,7 +852,7 @@ export function draw(ctx, world, game) {
   drawBumpers(ctx, game);
   drawTargets(ctx, game);
   drawSkillTarget(ctx, game);
-  drawKrakenCore(ctx, game, t);
+  drawKrakenCore(ctx, game, world, t);
   drawSpinner(ctx, world, t);
   drawGuardianPost(ctx, world);
   drawFlippers(ctx, game);
