@@ -56,6 +56,9 @@ export const sfx = {
   jackpot() { [784, 988, 1319, 1568, 2093].forEach((f, i) => tone(f, 0.24, 'sawtooth', 0.1, f, i * 0.06)); },
   spinner() { tone(1200, 0.08, 'square', 0.06, 1800); tone(1600, 0.06, 'triangle', 0.05, 2400, 0.03); },
   nudge() { tone(96, 0.16, 'sine', 0.14, 54); tone(150, 0.09, 'triangle', 0.06, 90, 0.02); },
+  // Combo chain: a rising 4-note sting so chained shots feel (and sound) like
+  // a streak, distinct from the softer ramp/save motifs.
+  combo() { [523, 659, 880, 1319].forEach((f, i) => tone(f, 0.12, 'square', 0.07, f * 1.25, i * 0.05)); },
   tilt() { tone(140, 0.55, 'square', 0.08, 62); tone(70, 0.7, 'sawtooth', 0.06, 40, 0.05); },
   over() { [523, 440, 349, 262].forEach((f, i) => tone(f, 0.34, 'triangle', 0.1, f * 0.75, i * 0.16)); },
   start() { [392, 523, 659, 880].forEach((f, i) => tone(f, 0.22, 'sine', 0.09, f, i * 0.07)); },

@@ -175,6 +175,7 @@ function advanceComboChain(x, y) {
     game.score += bonus;
     tallyPts('bonus', bonus);
     popup(x, y - 60, `COMBO ×${game.combo}! +${bonus}`, '#ff6ad5', game.combo >= 3);
+    play('combo');
   }
 }
 

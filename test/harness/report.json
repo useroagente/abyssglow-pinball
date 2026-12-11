@@ -1,29 +1,29 @@
 {
   "url": "http://127.0.0.1:8300/index.html",
   "server": "node serve.ts --port 8300",
-  "started_at": "2026-12-11T04:32:46+0100",
+  "started_at": "2026-12-11T05:00:17+0100",
   "play_seconds_limit": 60.0,
   "headless": true,
   "screenshots": [
     {
       "file": "test/harness/01-inicio.jpg",
       "when": "pantalla de inicio, antes de tocar nada",
-      "sim_seconds": 0.62
+      "sim_seconds": 0.58
     },
     {
       "file": "test/harness/02-lanzamiento.jpg",
       "when": "justo después de soltar Space: la bola sale del carril",
-      "sim_seconds": 1.37
-    },
-    {
-      "file": "test/harness/04-drenaje.jpg",
-      "when": "en el instante en que la bola cae por el desagüe",
-      "sim_seconds": 4.08
+      "sim_seconds": 1.35
     },
     {
       "file": "test/harness/03-juego.jpg",
       "when": "en juego, con el jugador trabajando los flippers",
-      "sim_seconds": 4.08
+      "sim_seconds": 4.07
+    },
+    {
+      "file": "test/harness/04-drenaje.jpg",
+      "when": "en el instante en que la bola cae por el desagüe",
+      "sim_seconds": 6.52
     }
   ],
   "console_errors": [],
@@ -37,25 +37,24 @@
     "flips_mouse": 1,
     "nudges": 2
   },
-  "poll_steps": 137,
-  "frames": 559,
-  "sim_seconds": 8.83,
-  "wall_seconds": 10.41,
+  "poll_steps": 177,
+  "frames": 697,
+  "sim_seconds": 11.57,
+  "wall_seconds": 13.59,
   "game": {
     "state": "play",
     "mode": "play",
     "balls": 3,
-    "score": 4100,
+    "score": 3200,
     "tilted": false
   },
   "events": {
     "nudge": 2,
-    "sling": 2,
-    "target": 1,
-    "krakenHit": 1,
-    "bumper": 1,
-    "spinner": 1,
-    "wall": 2,
+    "bumper": 4,
+    "wall": 11,
+    "rampEntry": 1,
+    "rampExit": 1,
+    "ventDeny": 1,
     "drain": 1,
     "launch": 1
   },
@@ -65,5 +64,5 @@
   "missing_screenshots": [],
   "inputs_ok": true,
   "ok": true,
-  "finished_at": "2026-12-11T04:32:56+0100"
+  "finished_at": "2026-12-11T05:00:31+0100"
 }
