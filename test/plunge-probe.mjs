@@ -77,7 +77,7 @@ result.started = G().state === 'play' && W().mode === 'lane';
 result.no_early_launch = W().mode === 'lane'; // sin soltar, nada dispara
 
 // --- A) la mano en el plunger posterga el saque automático ----------------
-run(90); // 1,5 s > autoLaunchAt (0,6 s): sin tocar, ya habría salido
+run(90); // 1,5 s < grace de auto-lanzamiento (5 s): sin soltar, nada sale
 result.auto_postponed_while_held = W().mode === 'lane';
 result.charging = G().plungeCharge > 0.5;
 
@@ -115,7 +115,9 @@ if (drained) {
   // --- D) nadie lo toca: el saque automático sale solo y a tope -----------
   const ballsBeforeAuto = G().balls;
   let autoLaunch = false;
-  for (let i = 0; i < 60 * 4 && !autoLaunch; i++) { run(1); autoLaunch = W().mode === 'play'; }
+  // La gracia de auto-lanzamiento es de 5 s: esperar de sobra (8 s) para que
+  // un balón que nadie toca salga solo y a tope.
+  for (let i = 0; i < 60 * 8 && !autoLaunch; i++) { run(1); autoLaunch = W().mode === 'play'; }
   result.auto_launches_untouched = autoLaunch;
   result.auto_full_power = autoLaunch && power() > 0.85 && power() < 1.15;
   result.no_ball_lost_waiting = G().balls === ballsBeforeAuto;

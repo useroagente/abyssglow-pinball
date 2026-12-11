@@ -77,6 +77,7 @@ const LAUNCH_BIAS = -30;   // mean sideways push at the top of the lane
 const LAUNCH_POWER = 0.06; // +/-6 % of PLUNGE_SPEED on the up-shoot
 const PLUNGE_CHARGE_S = 0.9;   // seconds of held plunger for a full charge
 const PLUNGE_MIN_POWER = 0.45; // what a bare tap sends: back to the cradle
+const AUTO_LAUNCH_GRACE_S = 5; // s a ball waits in the cradle before launching alone
 
 let world = freshWorld();
 
@@ -245,7 +246,7 @@ function newGame() {
   game.banked = 0;
   game.popups = [];
   game.flash = { bumpers: [0, 0, 0], targets: [0, 0, 0], sling: 0, ramp: 0 };
-  game.autoLaunchAt = world.t + 0.6;
+  game.autoLaunchAt = world.t + AUTO_LAUNCH_GRACE_S;
   game.plungeCharge = 0;
   game.plungeTouched = false;
   game.krakenCharge = 0;
@@ -301,7 +302,7 @@ function onDrain() {
     // drain would be saved and the game would be unloseable).
     world.saveUsed = true;
     world.saveUntil = -999;
-    game.autoLaunchAt = world.t + 0.7;
+    game.autoLaunchAt = world.t + AUTO_LAUNCH_GRACE_S;
     return;
   }
   game.balls--;
@@ -313,7 +314,7 @@ function onDrain() {
     play('over');
   } else {
     popup(384, 720, `${game.balls} BALL${game.balls > 1 ? 'S' : ''} LEFT`, '#ff8fa8');
-    game.autoLaunchAt = world.t + 0.7;
+    game.autoLaunchAt = world.t + AUTO_LAUNCH_GRACE_S;
   }
 }
 
@@ -412,7 +413,7 @@ function applyEvents() {
         // A soft plunge rolled back into the shooter lane: the ball is back
         // in the cradle, nothing was lost, and the player gets a moment to
         // plunge by hand before the automatic launch takes over again.
-        game.autoLaunchAt = world.t + 1.5;
+        game.autoLaunchAt = world.t + AUTO_LAUNCH_GRACE_S;
         popup(e.x, e.y - 40, 'BACK TO THE CRADLE', '#8fd3ff');
         play('wall');
         break;
@@ -545,7 +546,7 @@ function runShot() {
     // the event tally — the expected score can be recomputed from it.
     let steps = 0;
     const trace = [];
-    while (game.state === 'play' && steps < 180 * 60) {
+    while (game.state === 'play' && steps < 300 * 60) {
       update(SHOT_DT, autopilotHeld());
       steps++;
       if (steps % 120 === 0) {

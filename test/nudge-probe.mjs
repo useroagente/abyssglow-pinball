@@ -65,7 +65,10 @@ const result = { frames_total: 0 };
 // --- arranque de partida ---------------------------------------------------
 fire('keydown', { code: 'Space' });
 fire('keyup', { code: 'Space' });
-run(60); // 1 s: arranque + auto-launch a los 0.6 s
+// La gracia de auto-lanzamiento es de 5 s: esperar a que la bola esté en
+// juego antes de nudear (los nudges no aplican en el carril).
+for (let i = 0; i < 60 * 10 && globalThis.__abyss.world().mode !== 'play'; i++) run(1);
+run(10);
 
 // --- A) un solo nudge: hay NUDGE, pero ni TILT ni carga visible -------------
 let nudged = -1;
