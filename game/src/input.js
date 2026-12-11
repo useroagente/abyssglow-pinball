@@ -71,6 +71,9 @@ export function bindInput(canvas) {
         if (e.shiftKey) { queue.nudge = 2; e.preventDefault(); }
         break;
       case 'Space':
+        // Shift+Space nudges the cabinet straight up (central save); plain
+        // Space is the plunger.
+        if (e.shiftKey) { queue.nudge = 2; e.preventDefault(); break; }
         // Hold to charge the plunger; the keyup below releases it.
         kb.plunge = true; queue.start = true; e.preventDefault(); break;
       case 'Enter':
