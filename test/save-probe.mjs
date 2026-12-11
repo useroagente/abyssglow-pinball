@@ -43,7 +43,7 @@ const fire = (type, code) => (listeners[type] || []).forEach((fn) => fn({ code, 
 fire('keydown', 'Space');
 fire('keyup', 'Space');
 
-const SECONDS = Number(process.argv[2]) || 180; // la gracia de auto-lanzamiento (5 s) alarga la partida
+const SECONDS = Number(process.argv[2]) || 240; // la gracia de auto-lanzamiento + el guardian central alargan la partida
 const DT_MS = 1000 / 60;
 let now = 0;
 const savedCount = () => recorded.filter((s, i) => s === 'SAVED!' && recorded[i - 1] !== 'SAVED!').length;

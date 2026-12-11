@@ -376,8 +376,11 @@ export function step(world, dt, held) {
       // ball (probe: 120 s, 0 balls lost).
       if (!world.saveUsed) {
         world.saveUntil = now + 8;
-        world.guardianUntil = now + 8; // the guardian post guards the drain during the save window
       }
+      // The Abyssal Guardian Post guards the centre drain for the whole ball,
+      // not just the save window: a straight-down-the-middle drain must be a
+      // rare miss, not the default outcome.
+      world.guardianUntil = now + 1e9;
       world.events.push({ type: 'launch', x: ball.x, y: ball.y });
     }
     return;

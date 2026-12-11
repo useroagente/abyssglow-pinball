@@ -153,7 +153,8 @@ function chargeKraken() {
 function triggerPearlMultiball() {
   game.krakenCharge = 0;
   game.multiball = true;
-  world.guardianUntil = world.t + 15; // the guardian post guards the drain
+  // The guardian post is already up for the whole ball (physics sets it on
+  // launch); nothing to do here beyond spawning the two extra pearls.
   const b1 = makeBall(350, 520);
   b1.vx = -140; b1.vy = -300;
   const b2 = makeBall(418, 520);
