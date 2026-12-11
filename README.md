@@ -52,8 +52,8 @@ Then open http://localhost:8080.
   pays `+1,500` and extends the ball save.
 - **Combo Chain:** hit ramps, targets, the spinner or the Kraken within 4 s of each other to chain
   `×2, ×3, ×4…` with a growing bonus.
-- **Guardian Post:** a retractable luminous peg between the flippers that blocks straight-down-the-
-  middle drains while the ball save is active and during the Pearl Multiball.
+- **Guardian Post:** a luminous peg between the flippers, up for the whole ball, that blocks
+  straight-down-the-middle drains and deflects the ball back toward a flipper.
 - **VENT BANK:** drop all three targets to bank `2,000 × mult` and grow the multiplier to `×5`.
 - **Ball save:** each ball starts with an 8-second save — one save per ball, never infinite.
 
