@@ -1,7 +1,7 @@
 {
   "url": "http://127.0.0.1:8300/index.html",
   "server": "node serve.ts --port 8300",
-  "started_at": "2026-12-11T11:16:55+0100",
+  "started_at": "2026-12-11T11:25:43+0100",
   "play_seconds_limit": 60.0,
   "headless": true,
   "screenshots": [
@@ -13,17 +13,17 @@
     {
       "file": "test/harness/02-lanzamiento.jpg",
       "when": "justo después de soltar Space: la bola sale del carril",
-      "sim_seconds": 1.35
+      "sim_seconds": 1.33
     },
     {
       "file": "test/harness/03-juego.jpg",
       "when": "en juego, con el jugador trabajando los flippers",
-      "sim_seconds": 4.02
+      "sim_seconds": 4.03
     },
     {
       "file": "test/harness/04-drenaje.jpg",
       "when": "en el instante en que la bola cae por el desagüe",
-      "sim_seconds": 11.18
+      "sim_seconds": 8.2
     }
   ],
   "console_errors": [],
@@ -37,29 +37,28 @@
     "flips_mouse": 1,
     "nudges": 2
   },
-  "poll_steps": 269,
-  "frames": 1002,
-  "sim_seconds": 16.25,
-  "wall_seconds": 17.85,
+  "poll_steps": 215,
+  "frames": 811,
+  "sim_seconds": 13.25,
+  "wall_seconds": 14.83,
   "game": {
     "state": "play",
     "mode": "play",
-    "balls": 2,
-    "score": 22750,
+    "balls": 3,
+    "score": 2950,
     "tilted": false
   },
   "events": {
+    "launch": 2,
     "nudge": 2,
-    "wall": 20,
-    "bumper": 7,
-    "target": 4,
-    "laneGate": 3,
-    "skillTarget": 2,
-    "rightRampEntry": 1,
-    "rightRampExit": 1,
-    "ventDeny": 1,
-    "drain": 1,
-    "launch": 1
+    "wall": 9,
+    "bumper": 4,
+    "target": 1,
+    "laneGate": 2,
+    "skillTarget": 1,
+    "flip": 1,
+    "sling": 1,
+    "drain": 1
   },
   "drain_seen": true,
   "browser_executable": "/home/hermes/.cache/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-linux64/chrome-headless-shell",
@@ -67,5 +66,5 @@
   "missing_screenshots": [],
   "inputs_ok": true,
   "ok": true,
-  "finished_at": "2026-12-11T11:17:13+0100"
+  "finished_at": "2026-12-11T11:25:58+0100"
 }
