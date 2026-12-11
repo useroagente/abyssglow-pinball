@@ -390,6 +390,7 @@ export function step(world, dt, held) {
       // few hits, then abates 5 s and rises again (see integrateBall).
       world.guardianDownUntil = -999;
       world.guardianHits = 0;
+      world.laneExited = false; // a fresh launch has not cleared the gate yet
       world.events.push({ type: 'launch', x: ball.x, y: ball.y });
     }
     return;
@@ -436,6 +437,20 @@ export function step(world, dt, held) {
     for (const b of world.balls) integrateBall(world, b, h, now);
 
     const ball = world.ball;
+    // One-way gate at the shooter-lane mouth: once the ball has reached the
+    // main field it cannot fall back down the lane — a descending ball is
+    // bounced back up-left into play instead of re-entering the launch zone.
+    if (world.mode === 'play') {
+      if (!world.laneExited && ball.x < 690) world.laneExited = true;
+      if (world.laneExited && ball.vy > 0 && ball.x > 694 && ball.y < 880) {
+        ball.vy = -Math.max(150, Math.abs(ball.vy) * 0.5);
+        ball.vx = -Math.abs(ball.vx) - 150;
+        ball.x = Math.min(ball.x, 693 - ball.r);
+        if (fire(world, 'laneGate', now)) {
+          world.events.push({ type: 'laneGate', x: ball.x, y: ball.y });
+        }
+      }
+    }
     if (world.mode === 'play' && world.rampCd <= 0) {
       // Left thermal vent: a ball in the lower channel is caught and ridden up.
       if (inZone(ball, RAMP.zone)) {

@@ -47,6 +47,7 @@ function freshWorld() {
     saveUsed: false,  // the ball save is spent after it fires; rearmed per ball
     guardianHits: 0,     // hits the guardian has absorbed this cycle (4 = abate)
     guardianDownUntil: -999, // the guardian is abated while world.t < this
+    laneExited: false,   // the ball has reached the main field (past the lane gate)
     spinnerVel: 0,  // visual spin of the Abyssal Turbine
     skillUntil: -999, // skill-shot window: first qualifying hit after launch
     skillDone: false,
